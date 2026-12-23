@@ -32,7 +32,7 @@ See proposal.md for the motivation. What shapes the approach:
 `pinnedGroupColumn` gets the width of the pinned column's cap from the same function `render` uses, and computes over all rows of the view:
 
 1. version width = the widest of `latest` and all latest versions;
-2. if name and version do not both fit, the version part is limited to the larger of half the cap and what the names leave free;
+2. if name and version do not both fit, the version part is limited to the larger of half the cap and what the plugin rows leave free (the title does not count here);
 3. name width = the widest title or plugin row, limited to the rest.
 
 Marketplace rows do not take part in step 3. They are limited to the whole cap, and only their name is cut, so chevron and count stay. Each row is then at most as wide as the cap, and the cut in `render` remains only as a backstop for extremely narrow terminals.
@@ -53,13 +53,13 @@ Today the padding of on-screen rows carries the width of off-screen names. Marke
 
 ### Split the version once, then compare by part
 
-`compareVersions` cuts the text at the first `+`, then the core from the pre-release at the first `-`. The core keeps today's segment comparison, including its fallback for segments such as `0rc1`, except that two digits-only segments use the number comparison below. Pre-release identifiers get their own comparison, because the segment rule is wrong for them: it orders `2a` before `10`, and it converts to `int`, which overflows. Digits-only identifiers are compared by length without leading zeros, then as text.
+`compareVersions` cuts the text at the first `+`, then the core from the pre-release at the first `-`. The core keeps today's segment comparison, including its fallback for segments such as `0rc1`, but its leading numbers use the number comparison below instead of `int`. Doing that only for digits-only segments would mix two orders and create a cycle (`1.0.9` < `1.0.10^19` < `1.0.2rc1` < `1.0.9`). Pre-release identifiers get their own comparison, because the segment rule is wrong for them: it orders `2a` before `10`, and it converts to `int`, which overflows. Digits-only identifiers are compared by length without leading zeros, then as text.
 
 A semver library was rejected again: it refuses `1.2.3.4` and `1.2`.
 
 ### Accept `ErrWaitDelay` where the output is thrown away
 
-`internal/claudecli` gets one function that runs a command for its effect: it calls the `Runner`, drops the output, and turns `ErrWaitDelay` into success while the context is still alive. The marketplace refresh and the four mutation sites in `internal/ui/app.go` use it. A context that has ended keeps the error, so the existing "uncertain, reload" path applies.
+`internal/claudecli` gets one function that runs a command for its effect: it calls the `Runner`, drops the output, and turns `ErrWaitDelay` into success while the context is still alive. The marketplace refresh and the four mutation sites in `internal/ui/app.go` use it. A context that has ended keeps the error, so the existing "uncertain, reload" path applies. A nil result stays a success even if the limit expired a moment ago: `claude` and its output were complete, and `runner_unix.go` treats that boundary the same way.
 
 Alternatives:
 

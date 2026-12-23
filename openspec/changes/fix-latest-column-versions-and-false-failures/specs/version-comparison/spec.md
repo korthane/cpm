@@ -40,6 +40,10 @@ The part after the first `-` SHALL be compared by the semver precedence rules: i
 - **WHEN** version 1.0.0-2 is installed and the latest version is 1.0.0-1a
 - **THEN** the plugin is outdated
 
+#### Scenario: Two texts that start with digits
+- **WHEN** version 1.0.0-rc.10a is installed and the latest version is 1.0.0-rc.2a
+- **THEN** the plugin is outdated, because both identifiers are text
+
 #### Scenario: Additional identifier is zero
 - **WHEN** version 1.0.0-beta is installed and the latest version is 1.0.0-beta.0
 - **THEN** the plugin is outdated
@@ -70,6 +74,10 @@ Versions with fewer or more than three numbers SHALL be compared number by numbe
 #### Scenario: Number larger than a machine integer
 - **WHEN** version 1.0.9 is installed and the latest version is 1.0.10000000000000000000
 - **THEN** the plugin is outdated
+
+#### Scenario: Profiles in any order
+- **WHEN** three profiles have the latest versions 1.0.9, 1.0.10000000000000000000 and 1.0.2rc1 of one plugin
+- **THEN** the latest version shown is 1.0.10000000000000000000 for every order of the profiles
 
 ### Requirement: Changelog headings can carry build metadata
 A changelog heading whose version has build metadata SHALL count as a version heading: it ends the section above it, and its own section is shown only when its version is in the requested range.

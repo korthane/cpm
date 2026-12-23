@@ -7,7 +7,7 @@ Defines how cpm judges the result of a `claude` command it ran, in particular wh
 ## ADDED Requirements
 
 ### Requirement: A completed change is a success
-When `claude` ended successfully and cpm stopped waiting for its output within the time limit, a command that changes a profile SHALL count as done, also when a child process keeps the output open. This covers every install, update, enable, disable and remove of a plugin, every change of a marketplace, the removal of an MCP server, and the marketplace refresh.
+When `claude` ended successfully, a command that changes a profile SHALL count as done, also when a child process keeps the output open. The one exception is an expired time limit, see below. This covers every install, update, enable, disable and remove of a plugin, every change of a marketplace, the removal of an MCP server, and the marketplace refresh.
 
 #### Scenario: Single update
 - **WHEN** the user updates a plugin, `claude` ends successfully, and a child process keeps the output open
@@ -29,18 +29,22 @@ When `claude` ended successfully and cpm stopped waiting for its output within t
 A change SHALL be reported as failed when `claude` ended with an error, also when a child process keeps the output open.
 
 #### Scenario: Error and open output
-- **WHEN** `claude` ends with exit status 1 while a child process keeps the output open
+- **WHEN** the user started a change and `claude` ends with exit status 1 while a child process keeps the output open
 - **THEN** cpm reports the change as failed, and the reported error contains the message that `claude` printed
 
+#### Scenario: Refresh that fails during a load
+- **WHEN** the marketplace refresh of a load ends with exit status 1 while a child process keeps the output open
+- **THEN** the load continues with the cached catalog, which is marked as stale
+
 ### Requirement: An expired time limit stays uncertain
-When the time limit of a change expired before `claude` ended, or while cpm waited for output that stayed open, the change SHALL NOT count as done. For a change that the user started in the TUI, cpm reports a failure and reloads the profile, because the profile can be changed. The marketplace refresh SHALL keep its own fallback.
+A change SHALL NOT count as done when its time limit expired before `claude` ended, or when the limit has expired by the time cpm gives up on output that stayed open. Output that closed by itself before that is no such case. For a change that the user started in the TUI, cpm reports a failure and reloads the profile, because the profile can be changed.
 
 #### Scenario: Refresh during a load
-- **WHEN** the time limit of the marketplace refresh expires during a load
+- **WHEN** the time limit of the marketplace refresh expires during a load before `claude` ended
 - **THEN** the load continues with the cached catalog, which is marked as stale
 
 #### Scenario: Time limit expires while the output is open
-- **WHEN** the user started a change, `claude` ended successfully, a child process keeps the output open, and the time limit expires before cpm stops waiting for the output
+- **WHEN** the user started a change, `claude` ended successfully, a child process keeps the output open until cpm gives up on it, and the time limit has expired by then
 - **THEN** cpm reports a failure and reloads the profile
 
 ### Requirement: Output that can be incomplete is not trusted

@@ -18,14 +18,18 @@ A marketplace row SHALL NOT reduce the space of the latest versions in other row
 - **THEN** the `latest` header and the latest versions of the open group are shown
 
 ### Requirement: Long plugin names are cut before the version
-When a plugin name and its latest version do not both fit, the table SHALL cut the name, mark the cut with `…`, and show the version in full. The versions SHALL stay aligned under the `latest` header.
+When a plugin name and its latest version do not both fit, the table SHALL cut the name, mark the cut with `…`, and show the version in full, unless the version is extremely long (see the next requirement). The versions SHALL stay aligned under the `latest` header.
 
 #### Scenario: Name longer than the space
 - **WHEN** the terminal is 80 columns wide and a plugin with a 53-character name has latest version 1.2.3
 - **THEN** its row shows the start of the name, `…`, and `v1.2.3` under `latest`
 
 ### Requirement: An extremely long version leaves space for names
-A latest version SHALL be cut, with `…` as the mark, only when it needs more than half of the name column and the names need the rest.
+A latest version SHALL be cut, with `…` as the mark, only when it needs more than half of the name column and the plugin names need the rest. The column title counts as neither.
+
+#### Scenario: Short names and long version
+- **WHEN** the terminal is 80 columns wide, no plugin name has more than 10 characters and one plugin has the latest version 1.4.0-beta.2+20261223
+- **THEN** that version and all plugin names are shown in full
 
 #### Scenario: Long name and long version
 - **WHEN** the terminal is 80 columns wide and a plugin with a 36-character name has a latest version of 60 characters
@@ -50,7 +54,7 @@ When a catalog refresh failed, the header SHALL read `latest (stale)` if that fi
 - **THEN** the header reads `latest (stale)`
 
 #### Scenario: Not wide enough
-- **WHEN** a catalog refresh failed, the terminal is 80 columns wide and a plugin name needs all the space beside the version
+- **WHEN** a catalog refresh failed, the terminal is 80 columns wide, a plugin has a 30-character name and all latest versions are as short as 1.2.3
 - **THEN** the header shows `latest`, `(stale)` is on the line above it, and the name and the version are shown as they are without the stale mark
 
 ### Requirement: Scrolling does not resize the name column
@@ -64,5 +68,5 @@ The width of the name column and the place of `latest` inside it SHALL depend on
 When only one profile column fits beside the name column, that profile column SHALL be cut to the space that is left, so no line of the table is wider than the terminal. This SHALL hold for terminals of 40 columns or more.
 
 #### Scenario: Long profile path in 60 columns
-- **WHEN** the terminal is 60 columns wide and the selected profile has a path longer than 28 characters
+- **WHEN** the terminal is 60 columns wide and the selected profile has a path longer than 28 characters, and all latest versions are as short as 1.2.3
 - **THEN** the profile column is cut and the latest versions are shown in full
