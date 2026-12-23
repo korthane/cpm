@@ -57,8 +57,12 @@ The part after the first `-` SHALL be compared by the semver precedence rules: i
 - **THEN** the plugin is outdated
 
 #### Scenario: Semver example order
-- **WHEN** the versions 1.0.0-alpha, 1.0.0-alpha.1, 1.0.0-alpha.beta, 1.0.0-beta, 1.0.0-beta.2, 1.0.0-beta.11, 1.0.0-rc.1 and 1.0.0 are compared
+- **WHEN** the versions 0.9.0, 1.0.0-alpha, 1.0.0-alpha.1, 1.0.0-alpha.beta, 1.0.0-beta, 1.0.0-beta.2, 1.0.0-beta.11, 1.0.0-rc.1 and 1.0.0 are compared
 - **THEN** each one is older than the next
+
+#### Scenario: Hyphen inside the pre-release
+- **WHEN** version 1.0.0-pre-x.9 is installed and the latest version is 1.0.0-pre-x.10
+- **THEN** the plugin is outdated
 
 #### Scenario: Numbers larger than a machine integer
 - **WHEN** version 1.0.0-99999999999999999999 is installed and the latest version is 1.0.0-100000000000000000000
@@ -72,12 +76,16 @@ Versions with fewer or more than three numbers SHALL be compared number by numbe
 - **THEN** the plugin is not outdated
 
 #### Scenario: Missing number before a pre-release
-- **WHEN** version 1.0-rc1 is installed and the latest version is 1.0.0-rc1
+- **WHEN** version 1.0-rc1 is installed and the latest version is v1.0.0-rc1
 - **THEN** the plugin is not outdated
 
 #### Scenario: Leading zeros
 - **WHEN** version 1.2.03 is installed
 - **THEN** the plugin is outdated when the latest version is 1.2.4, and not outdated when it is 1.2.3
+
+#### Scenario: Text joined to a number
+- **WHEN** the versions 1.0.0rc1, 1.0.0rc2 and 1.0.0 are compared
+- **THEN** each one is older than the next, as before this change
 
 #### Scenario: Four numbers
 - **WHEN** version 1.2.3.4 is installed and the latest version is 1.2.3.10

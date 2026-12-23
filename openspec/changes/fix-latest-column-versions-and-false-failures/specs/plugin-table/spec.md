@@ -31,12 +31,16 @@ A latest version SHALL be cut, with `…` as the mark, only when it needs more t
 - **WHEN** the terminal is 80 columns wide, no plugin name has more than 10 characters and one plugin has the latest version 1.4.0-beta.2+20261223
 - **THEN** that version and all plugin names are shown in full
 
+#### Scenario: Short name and extremely long version
+- **WHEN** the terminal is 80 columns wide and the only plugin has a 10-character name and a latest version of 60 characters
+- **THEN** the name is shown in full and the version is cut with `…` at the end of the name column, with no unused space between them except the normal gap
+
 #### Scenario: Long name and long version
 - **WHEN** the terminal is 80 columns wide and a plugin with a 36-character name has a latest version of 60 characters
 - **THEN** its row shows the start of the name with `…` and the start of the version with `…`, and the version has half of the name column
 
 ### Requirement: A cut marketplace row keeps its count
-When a marketplace row does not fit, the table SHALL cut the marketplace name and keep the count after it, because the actions of the row also affect the plugins that are not shown. Only when the column is too narrow for the count itself SHALL the row be cut at its end.
+When a marketplace row does not fit, the table SHALL cut the marketplace name and keep the count after it, because the actions of the row also affect the plugins that are not shown. Only when the fold mark, one character of the name, `…` and the count do not fit together SHALL the row be cut at its end.
 
 #### Scenario: Long marketplace name with hidden plugins
 - **WHEN** the terminal is 80 columns wide and the row of a marketplace with a 50-character name and 2 hidden plugins is shown
@@ -56,6 +60,10 @@ When a catalog refresh failed, the header SHALL read `latest (stale)` if that fi
 #### Scenario: Not wide enough
 - **WHEN** a catalog refresh failed, the terminal is 80 columns wide, a plugin has a 30-character name and all latest versions are as short as 1.2.3
 - **THEN** the header shows `latest`, `(stale)` is on the line above it, and the name and the version are shown as they are without the stale mark
+
+#### Scenario: Stale mark beside a long version
+- **WHEN** a catalog refresh failed and a latest version is at least as wide as `latest (stale)`
+- **THEN** the header reads `latest (stale)`
 
 ### Requirement: Scrolling does not resize the name column
 The width of the name column and the place of `latest` inside it SHALL depend on all rows of the current view, not only on the rows that are on the screen.

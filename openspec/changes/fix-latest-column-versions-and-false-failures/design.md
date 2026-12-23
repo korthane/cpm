@@ -53,7 +53,7 @@ Today the padding of on-screen rows carries the width of off-screen names. Marke
 
 ### Split the version once, then compare by part
 
-`compareVersions` cuts the text at the first `+`, then the core from the pre-release at the first `-`. The core keeps today's segment comparison, including its fallback for segments such as `0rc1`, but its leading numbers use the number comparison below instead of `int`. Doing that only for digits-only segments would mix two orders and create a cycle (`1.0.9` < `1.0.10^19` < `1.0.2rc1` < `1.0.9`). Pre-release identifiers get their own comparison, because the segment rule is wrong for them: it orders `2a` before `10`, and it converts to `int`, which overflows. Digits-only identifiers are compared by length without leading zeros, then as text.
+`compareVersions` cuts the text at the first `+`, then the core from the pre-release at the first `-`. The core keeps today's segment comparison, including its rule for text joined to a number (`0rc1` is older than `0`, and two such texts compare as text), but its leading numbers use the number comparison below instead of `int`. Doing that only for digits-only segments would mix two orders and create a cycle (`1.0.9` < `1.0.10^19` < `1.0.2rc1` < `1.0.9`). Pre-release identifiers get their own comparison, because the segment rule is wrong for them: it orders `2a` before `10`, and it converts to `int`, which overflows. Digits-only identifiers are compared by length without leading zeros, then as text.
 
 A semver library was rejected again: it refuses `1.2.3.4` and `1.2`.
 
@@ -73,4 +73,4 @@ Alternatives:
 - [A child that still runs could write to the profile while cpm reloads it] → The same was possible before, after the reported failure. cpm cannot know what the child does, and `r` reloads.
 - [`1.0.0-beta` becomes older than `1.0.0-beta.0`, and `rc10` stays older than `rc9`] → Both follow semver; the second is covered by a scenario so it is not "fixed" by accident.
 - [A child that writes after cpm closed the output can get SIGPIPE and die] → Unchanged from today, and Go gives no way to avoid it short of waiting without limit.
-- [At widths far below 80 columns even the count of a marketplace row cannot fit] → The row is cut at its end, as today.
+- [At widths far below 80 columns the fold mark, one character of the name, `…` and the count do not fit together] → The row is cut at its end, as today.
