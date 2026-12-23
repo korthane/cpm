@@ -94,6 +94,12 @@ func wantStatus(t *testing.T, m Model, want string) {
 	}
 }
 
+// exitCode is the error of a process that ended with that code.
+type exitCode int
+
+func (c exitCode) Error() string { return fmt.Sprintf("exit status %d", int(c)) }
+func (c exitCode) ExitCode() int { return int(c) }
+
 func fails(calls ...string) *claudecli.FakeRunner {
 	r := &claudecli.FakeRunner{ResponsesByDir: map[string]map[string]claudecli.FakeResponse{}}
 	for _, c := range calls {
@@ -603,14 +609,19 @@ func TestBulkUpdateFromOlderCatalogKeepsMarker(t *testing.T) {
 	}
 }
 
-// One line must hold the plugin, the profile and the error.
+// One line must hold the plugin, the profile and the start of the CLI's own
+// reason, not the command line a real error begins with.
 func TestFailedUpdateEverywhereFitsTerminal(t *testing.T) {
 	p := at("alpha-lsp", "1.0.0")
 	p.ID.Marketplace = "example-market"
-	m := behindModel(t, fails("/h/p0 alpha-lsp@example-market"), having(p))
+	args := []string{"plugin", "update", "--scope", "user", p.ID.String()}
+	runner := &claudecli.FakeRunner{Default: claudecli.FakeResponse{
+		Err: &claudecli.RunError{Args: args, Stderr: "no network", Err: exitCode(1)},
+	}}
+	m := behindModel(t, runner, having(p))
 	m, _ = update(t, m, tea.WindowSizeMsg{Width: 80, Height: 24})
 	m, _ = press(t, m, "down")
 	m, cmd := press(t, m, "U")
 	m = runSteps(t, m, cmd)
-	wantStatus(t, m, "updated alpha-lsp@example-market in 0 profiles, 1 failed: p0: boom")
+	wantStatus(t, m, "updated alpha-lsp@example-market in 0 profiles, 1 failed: p0: no network")
 }

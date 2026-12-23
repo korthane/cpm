@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -45,6 +46,30 @@ type RunError struct {
 
 func (e *RunError) Error() string {
 	msg := fmt.Sprintf("claude %s: %v", strings.Join(e.Args, " "), e.Err)
+	if detail := e.detail(); detail != "" {
+		msg += ": " + detail
+	}
+	return msg
+}
+
+// Reason is Error without the command line, for callers that name the target
+// themselves and have little room. It leaves out the exit code when the CLI
+// gave its own reason; a killed command has no exit code, and its output does
+// not explain the failure.
+func (e *RunError) Reason() string {
+	detail := e.detail()
+	if detail == "" {
+		return e.Err.Error()
+	}
+	var exit interface{ ExitCode() int }
+	if errors.As(e.Err, &exit) && exit.ExitCode() >= 0 {
+		return detail
+	}
+	return fmt.Sprintf("%v: %s", e.Err, detail)
+}
+
+// detail is what the command printed about its failure, as one line.
+func (e *RunError) detail() string {
 	// Some commands (e.g. `plugin marketplace update`) report failures on
 	// stdout and leave stderr empty, so stdout is the fallback detail.
 	detail := oneLine(e.Stderr)
@@ -54,10 +79,7 @@ func (e *RunError) Error() string {
 			detail = string(r[:maxDetailRunes]) + "…"
 		}
 	}
-	if detail != "" {
-		msg += ": " + detail
-	}
-	return msg
+	return detail
 }
 
 // oneLine makes CLI output safe for single-line table cells: ANSI escapes

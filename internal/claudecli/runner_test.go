@@ -180,6 +180,30 @@ func TestRunErrorPrefersStderrOverStdout(t *testing.T) {
 	}
 }
 
+func TestRunErrorReason(t *testing.T) {
+	exited := exec.Command("sh", "-c", "exit 3").Run()
+	killed := exec.Command("sh", "-c", "kill -9 $$").Run()
+	for _, tt := range []struct {
+		name string
+		err  RunError
+		want string
+	}{
+		{"the CLI's own reason", RunError{Stderr: "no\n network", Err: exited}, "no network"},
+		{"reason on stdout", RunError{Stdout: "no network", Err: exited}, "no network"},
+		{"no output", RunError{Err: exited}, "exit status 3"},
+		// Partial output of a killed command does not explain the failure.
+		{"killed by the timeout", RunError{Stderr: "Updating", Err: killed}, "signal: killed: Updating"},
+		{"not started", RunError{Err: errors.New("not found")}, "not found"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			tt.err.Args = []string{"plugin", "update"}
+			if got := tt.err.Reason(); got != tt.want {
+				t.Errorf("Reason() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestRunErrorTruncatesLongStdout(t *testing.T) {
 	err := &RunError{
 		Args:   []string{"plugin", "list", "--json"},

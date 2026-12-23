@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -339,7 +340,7 @@ func (m Model) finishBulkStep(msg bulkStepMsg) (tea.Model, tea.Cmd) {
 	if msg.err != nil {
 		run.failed++
 		if run.firstFailure == "" {
-			run.firstFailure = fmt.Sprintf("%s: %v", col.profile.Label, msg.err)
+			run.firstFailure = col.profile.Label + ": " + failureReason(msg.err)
 			// The summary of a single target names it already; a second time
 			// would push the error off the line.
 			if run.target == "" {
@@ -372,6 +373,15 @@ func (m Model) finishBulkStep(msg bulkStepMsg) (tea.Model, tea.Cmd) {
 		}
 	}
 	return m, cmd
+}
+
+// failureReason shortens a CLI error to its cause: the summary names the target
+// already and is cut at the terminal width.
+func failureReason(err error) string {
+	if runErr, ok := errors.AsType[*claudecli.RunError](err); ok {
+		return runErr.Reason()
+	}
+	return err.Error()
 }
 
 // refuseDuringBulk sets a refusal that is only true while the bulk run lasts,
