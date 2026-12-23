@@ -301,9 +301,12 @@ func TestFilterOutdatedGroups(t *testing.T) {
 		t.Errorf("CountPlugins = %d of %d, want 2 of 4", model.CountPlugins(got), model.CountPlugins(groups))
 	}
 
-	// The name filter keeps zeta and beta and hides alpha; both counts add up.
-	both := model.FilterOutdatedGroups(model.FilterPluginGroups(groups, "zeta"))
-	if want := []string{"mixed", "  zeta"}; !slices.Equal(shape(both), want) || both[0].HiddenPlugins != 2 {
+	// The name filter hides alpha, the outdated one eta; the counts add up.
+	three := group("three", "zeta", "alpha", "eta")
+	three.Plugins[0].Cells = []model.PluginCell{{Outdated: true}}
+	three.Plugins[1].Cells = []model.PluginCell{{Outdated: true}}
+	both := model.FilterOutdatedGroups(model.FilterPluginGroups([]model.PluginGroup{three}, "eta"))
+	if want := []string{"three", "  zeta"}; !slices.Equal(shape(both), want) || both[0].HiddenPlugins != 2 {
 		t.Errorf("both filters = %v hiding %d, want %v hiding 2", shape(both), both[0].HiddenPlugins, want)
 	}
 

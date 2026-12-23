@@ -736,3 +736,40 @@ func TestBulkKeysInEmptyTable(t *testing.T) {
 		wantStatus(t, got, want)
 	}
 }
+
+func TestBulkSummaryStyle(t *testing.T) {
+	forceANSI(t)
+	for _, tt := range []struct {
+		runner *claudecli.FakeRunner
+		want   string
+	}{
+		{fails("/h/p0 foo@mp"), errStyle.Render("1 failed: foo@mp in p0: boom; updated 0")},
+		{&claudecli.FakeRunner{}, statusStyle.Render("updated foo@mp in 1 profile")},
+	} {
+		m := behindModel(t, tt.runner, having(at("foo", "1.0.0")))
+		m, _ = press(t, m, "down")
+		m, cmd := press(t, m, "U")
+		if m = runSteps(t, m, cmd); !strings.Contains(m.View(), tt.want) {
+			t.Errorf("view lacks %q:\n%q", tt.want, m.View())
+		}
+	}
+}
+
+// `claude mcp list` is slow, so only a tab that was opened reloads.
+func TestBulkUpdateReloadsMCPOnlyWhenOpened(t *testing.T) {
+	for _, opened := range []bool{false, true} {
+		runner := &claudecli.FakeRunner{}
+		m := behindModel(t, runner, having(at("foo", "1.0.0")))
+		m.mcpStarted = opened
+		m, _ = press(t, m, "down")
+		m, cmd := press(t, m, "U")
+		for _, s := range stepMsgs(t, cmd) {
+			_, reload := update(t, m, s)
+			drain(t, reload)
+		}
+		listed := slices.ContainsFunc(runner.Calls, func(c claudecli.FakeCall) bool { return c.Args[0] == "mcp" })
+		if listed != opened {
+			t.Errorf("MCP tab opened = %v, but MCP servers listed = %v", opened, listed)
+		}
+	}
+}

@@ -204,6 +204,13 @@ func TestRunErrorReason(t *testing.T) {
 	}
 }
 
+func TestRunErrorWithoutOutput(t *testing.T) {
+	err := &RunError{Args: []string{"plugin", "list"}, Err: errors.New("exit status 1")}
+	if got, want := err.Error(), "claude plugin list: exit status 1"; got != want {
+		t.Errorf("Error() = %q, want %q", got, want)
+	}
+}
+
 func TestRunErrorTruncatesLongStdout(t *testing.T) {
 	err := &RunError{
 		Args:   []string{"plugin", "list", "--json"},

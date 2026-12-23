@@ -73,6 +73,9 @@ func TestOutdatedViewCombinesWithNameFilter(t *testing.T) {
 	if strings.Contains(view, "alpha") || !strings.Contains(view, "beta") {
 		t.Errorf("filters are not combined:\n%s", view)
 	}
+	if !strings.Contains(view, "(+2 hidden)") {
+		t.Errorf("header does not count the plugins hidden by both filters:\n%s", view)
+	}
 	if !strings.Contains(view, "outdated only, filter: be (1/4)") {
 		t.Errorf("indicator does not name both filters:\n%s", view)
 	}
@@ -190,5 +193,13 @@ func TestFilterInputKeepsCursorVisibleOnResize(t *testing.T) {
 				t.Errorf("cursor %d from the end is hidden at width %d: %q", back, width, line)
 			}
 		}
+	}
+}
+
+// Before the first size message the terminal width is unknown, not zero.
+func TestFilterInputBeforeFirstSizeShowsWholeQuery(t *testing.T) {
+	m := typeKeys(t, behindModel(t, &claudecli.FakeRunner{}, viewData()), "/", "d", "e", "l", "t", "a")
+	if line := viewLine(t, m.View(), filterPrompt); !strings.Contains(line, "delta") {
+		t.Errorf("input = %q, want the whole query", line)
 	}
 }
