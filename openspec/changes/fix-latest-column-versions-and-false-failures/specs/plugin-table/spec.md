@@ -70,3 +70,7 @@ When only one profile column fits beside the name column, that profile column SH
 #### Scenario: Long profile path in 60 columns
 - **WHEN** the terminal is 60 columns wide and the selected profile has a path longer than 28 characters, and all latest versions are as short as 1.2.3
 - **THEN** the profile column is cut and the latest versions are shown in full
+
+#### Scenario: Long server name on the MCP tab
+- **WHEN** the MCP tab is shown in a terminal of 60 columns, the selected profile has a path longer than 28 characters and a server is named `plugin:playwright:playwright`
+- **THEN** the profile column is cut and the server name is shown in full

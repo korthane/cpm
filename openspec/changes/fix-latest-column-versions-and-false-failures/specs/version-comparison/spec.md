@@ -17,6 +17,10 @@ Everything from the first `+` in a version SHALL be ignored when two versions ar
 - **WHEN** version 1.0.0+1 is installed and the latest version is 1.0.0+2
 - **THEN** the plugin is not outdated
 
+#### Scenario: Build metadata after a pre-release
+- **WHEN** version 1.0.0-9+build.7 is installed
+- **THEN** the plugin is outdated when the latest version is 1.0.0-10, and not outdated when it is 1.0.0-9
+
 #### Scenario: Build metadata on a newer version
 - **WHEN** version 1.0.0+9 is installed and the latest version is 1.0.1+1
 - **THEN** the plugin is outdated

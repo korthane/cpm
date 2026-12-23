@@ -21,6 +21,10 @@ When `claude` ended successfully, a command that changes a profile SHALL count a
 - **WHEN** this happens while cpm adds the marketplace that a plugin needs
 - **THEN** cpm continues with the install of the plugin
 
+#### Scenario: Output closes just after the time limit
+- **WHEN** `claude` ended successfully within the time limit, and its child process closes the output after the limit but before cpm gives up on it
+- **THEN** the change counts as done
+
 #### Scenario: Marketplace refresh
 - **WHEN** this happens during the marketplace refresh of a load or of `cpm refresh`
 - **THEN** the catalog is not marked as stale and `cpm refresh` reports success for the profile
