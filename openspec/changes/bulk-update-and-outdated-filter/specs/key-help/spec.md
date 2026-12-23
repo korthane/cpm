@@ -9,7 +9,8 @@ grouped, so every hint is truthful and readable in an 80-column terminal.
 
 ### Requirement: Plugins tab help has three lines
 On the Plugins tab the help SHALL have three lines: general keys; outdated view
-and update keys; other actions of the selected row.
+and update keys; other actions of the selected row. This holds unless the
+filter input is focused or the prompt of `A` is open.
 
 #### Scenario: Plugin row
 - **WHEN** a plugin row is selected, no filter is active and the cell has no change link
@@ -37,6 +38,19 @@ filter and no outdated view.
 - **WHEN** the selected cell has a change link and no prompt is open
 - **THEN** the second line ends with `o: open changes`
 
+### Requirement: Help while another mode reads the keys
+While the filter input is focused, the help SHALL be the one line
+`enter: apply  esc: clear` on both tabs. While the prompt of `A` is open, the
+plugin names SHALL take the place of all help lines.
+
+#### Scenario: Input focused
+- **WHEN** the user presses `/` on either tab
+- **THEN** the only help line is `enter: apply  esc: clear`
+
+#### Scenario: Prompt of A open
+- **WHEN** the prompt of `A` is open
+- **THEN** no key hint is shown below the question
+
 ### Requirement: Help fits in 80 columns
 Every help line SHALL be at most 80 columns wide with all its conditional hints
 shown, and MUST be cut at the terminal width in a narrower terminal.
@@ -55,8 +69,10 @@ MUST NOT advertise keys that do nothing there.
 
 ### Requirement: The table keeps its headers on screen
 The number of table rows SHALL account for the help lines actually shown, so
-that the tab bar and column headers never scroll off the screen.
+that the tab bar and column headers stay on screen in every terminal that has
+room for the other lines and one table row. In a lower terminal one table row
+is still shown.
 
 #### Scenario: Short terminal
-- **WHEN** the table has more rows than fit, in any combination of tab, filters, focused filter input and open prompt
+- **WHEN** the table has more rows than fit, the terminal has room for the other lines and at least one row, in any combination of tab, filters, focused filter input and open prompt
 - **THEN** the whole view is no taller than the terminal

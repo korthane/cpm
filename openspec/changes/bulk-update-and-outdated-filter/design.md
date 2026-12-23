@@ -10,8 +10,9 @@ proposal.md, behavior in the specs):
   reloads the column.
 - A column that loads or failed to load contributes no rows and no cells, so
   its outdated installs are unknown.
-- `pluginGroups` is the one place where filtered rows are produced; views,
-  selection and actions read it. `activeFolds` is `nil` while a filter is on.
+- `pluginGroups` feeds selection, row count and actions, but `viewPlugins`
+  filters inline because it also needs the unfiltered groups for its counts.
+  `activeFolds` is `nil` while a filter is on.
 - `chromeLines` must match the number of non-body lines; an undercount scrolls
   the headers away without an error.
 - `PluginCell.Outdated` compares with the latest version merged over all
@@ -41,12 +42,23 @@ are empty it writes the summary and drops `bulk`.
 - Alternative: one command per column that loops over its plugins. Less code,
   but no progress until a whole profile is done, and `A` can take minutes.
 - Alternative: reuse `actionDoneMsg`. Each result would clear `busy` and reload
-  the column between steps, and overwrite the status text.
+  the column between steps, and report a result per step.
 
 **Steps carry their own timeout.** Each step is one CLI call built by the same
 code as the single action, so `--scope user`, `cmdTimeout` and the uncertain
 rule stay in one place. The bulk step wraps `runPluginAction` /
 `runMarketplaceAction` and converts the resulting `actionDoneMsg`.
+
+**Progress and summary do not live in the shared status text.** Every action,
+prompt answer and key press writes or clears `m.status`, so a summary there can
+vanish unread. The status line picks the first of: open prompt, bulk summary,
+`m.status`, progress of the running `bulk`, change link. Progress is derived
+from the counters, so nothing has to write it. A key that is not an answer to a
+prompt clears the summary if there is one, else `m.status`; so a result that
+arrived behind the summary is shown next. An action started by that key writes
+its own status as usual.
+- Alternative: write both through `setStatus`. Less code, but a failure report
+  can be lost.
 
 **Column finish shares code with `actionDoneMsg`.** The reload part of that
 handler (loading state, generation bump, `refreshProfile`, MCP reload) becomes
@@ -60,23 +72,36 @@ is needed on `y`: a column in the plan was loaded and idle, and only keys can
 start work in such a column, while the prompt consumes every key.
 
 **Only one bulk run at a time.** Two runs on different columns would be safe,
-but would need two progress texts in one status slot.
+but would need two progress texts in one status line.
 
 **Skipped and not loaded are separate counts.** Skipped means a known outdated
 install that cpm did not touch: not at user scope, busy profile, or a flag-like
-name; for marketplaces, a configured cell in a busy profile or with a flag-like
-name. A profile that is not loaded, or whose marketplace list is unknown for a
-marketplace update, is reported as not loaded, because nothing is known about
-its installs.
+name. For marketplaces it means a configured cell in a busy profile or with a
+flag-like name, or a loaded profile whose marketplace list is unknown. Not
+loaded means the column is loading or in error, so nothing is known about its
+installs.
+
+**An empty plan never becomes a run.** A run ends in the step handler, so a run
+without steps would never end and would block every later `U` and `A`. Building
+the plan returns the steps and the counts; without steps the key handler only
+writes the status. The "up to date" and "configured nowhere" texts need zero
+skipped and zero not loaded.
 
 **The outdated view is a second pure filter in `internal/model`.**
-`FilterOutdatedGroups` runs after `FilterPluginGroups` inside `pluginGroups`,
-drops plugins without an outdated cell and adds them to `HiddenPlugins`. Groups
+`FilterOutdatedGroups` runs after `FilterPluginGroups` in one UI helper that
+takes the unfiltered groups. `pluginGroups` and `viewPlugins` both call it, so
+the drawn rows and the rows that keys act on cannot differ. The filter drops plugins without an outdated cell and adds them to `HiddenPlugins`. Groups
 without a remaining plugin are dropped, plugin-less marketplaces included.
-`activeFolds`, `toggleFold`, the fold hint and `filterVisible` ask one
-`pluginsNarrowed` helper instead of testing the query.
+`activeFolds`, `toggleFold` and the fold hint ask one `pluginsNarrowed` helper
+instead of testing the query. `filterVisible` stays per tab: a focused input or
+the active tab's query, plus the outdated view on the Plugins tab only.
 - Alternative: query syntax in `/`. Rejected: the query is documented as
   literal text.
+
+**The input prompt is set when the input opens.** One `filterInput` serves both
+tabs, so its prefix is chosen from the tab and the view each time it opens. Its
+scroll width is computed from the actual prefix, on open and on resize; a width
+for the shorter prefix would cut off the cursor.
 
 **Counts in the outdated view are plugins only.** The name filter counts
 marketplaces as entries because their names can match. A marketplace is never
@@ -96,8 +121,7 @@ MCP tab two, and the focused filter input one in both.
 - [Up to one `claude` process per profile runs at the same time] → Same load as
   the start of cpm, which already starts one per profile.
 - [A second quick `U` in the outdated view hits the row that moved up] →
-  Accepted in the exploration: that row is outdated too. While the first run is
-  active the second `U` is refused.
-- [A key press clears the progress text] → The next finished step writes it
-  again, and the summary always appears.
+  Accepted in the exploration. While the first run is active the second `U` is
+  refused. Later it can hit another outdated plugin, or a marketplace row, where
+  it refreshes that marketplace's clones and changes no plugin.
 - [One table row less on the Plugins tab] → Accepted in the exploration.

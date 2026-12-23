@@ -25,6 +25,10 @@ switches until `f` is pressed again.
 - **WHEN** the user presses `f` on the MCP tab
 - **THEN** nothing happens
 
+#### Scenario: Typing a filter
+- **WHEN** the filter input is focused on any tab and the user types `f`
+- **THEN** the letter is added to the query and the outdated view does not change
+
 ### Requirement: Marketplace rows in the outdated view
 A marketplace row SHALL remain only if its group has a plugin that is kept, and
 it MUST show how many plugins of the group are hidden.
@@ -70,6 +74,14 @@ focused filter input MUST still say that the outdated view is on.
 #### Scenario: With a name filter
 - **WHEN** the name filter `gam` is also active and keeps 1 plugin
 - **THEN** the line reads `outdated only, filter: gam (1/45)`
+
+#### Scenario: Focused filter input
+- **WHEN** the outdated view is on and the filter input is open on the Plugins tab
+- **THEN** the line starts with `outdated only, filter: ` followed by the input, and the cursor stays visible for a query longer than the line
+
+#### Scenario: Filter input on the MCP tab
+- **WHEN** the outdated view is on and the filter input is open on the MCP tab
+- **THEN** the line starts with `filter: `
 
 #### Scenario: While loading
 - **WHEN** a profile is loading
