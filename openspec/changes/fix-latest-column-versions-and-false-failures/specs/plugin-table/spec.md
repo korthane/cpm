@@ -64,6 +64,10 @@ The width of the name column and the place of `latest` inside it SHALL depend on
 - **WHEN** the user scrolls until the widest marketplace row is no longer on the screen
 - **THEN** the name column keeps its width and `latest` keeps its place in it
 
+#### Scenario: Widest version scrolls away
+- **WHEN** the terminal is 80 columns wide, all names are short, and the user scrolls until the only long version, 1.4.0-beta.2+20261223, is no longer on the screen
+- **THEN** `latest` keeps its place in the name column
+
 ### Requirement: A wide profile column does not push out the name column
 When only one profile column fits beside the name column, that profile column SHALL be cut to the space that is left, so no line of the table is wider than the terminal. This SHALL hold for terminals of 40 columns or more.
 

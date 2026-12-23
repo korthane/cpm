@@ -17,6 +17,10 @@ Everything from the first `+` in a version SHALL be ignored when two versions ar
 - **WHEN** version 1.0.0+1 is installed and the latest version is 1.0.0+2
 - **THEN** the plugin is not outdated
 
+#### Scenario: Build metadata that contains a hyphen
+- **WHEN** one of the versions 1.0.0+build-7 and 1.0.0 is installed and the other one is the latest version
+- **THEN** the plugin is not outdated
+
 #### Scenario: Build metadata after a pre-release
 - **WHEN** version 1.0.0-9+build.7 is installed
 - **THEN** the plugin is outdated when the latest version is 1.0.0-10, and not outdated when it is 1.0.0-9
@@ -71,6 +75,10 @@ Versions with fewer or more than three numbers SHALL be compared number by numbe
 - **WHEN** version 1.0-rc1 is installed and the latest version is 1.0.0-rc1
 - **THEN** the plugin is not outdated
 
+#### Scenario: Leading zeros
+- **WHEN** version 1.2.03 is installed
+- **THEN** the plugin is outdated when the latest version is 1.2.4, and not outdated when it is 1.2.3
+
 #### Scenario: Four numbers
 - **WHEN** version 1.2.3.4 is installed and the latest version is 1.2.3.10
 - **THEN** the plugin is outdated
@@ -88,6 +96,10 @@ A changelog heading whose version has build metadata SHALL count as a version he
 
 #### Scenario: Old section with build metadata
 - **WHEN** a changelog has the sections `## 1.0.0` and `## 0.9.0+1`, version 0.9.0 is installed and the latest version is 1.0.0
+- **THEN** only the section of 1.0.0 is shown
+
+#### Scenario: Old section with pre-release and build metadata
+- **WHEN** a changelog has the sections `## 1.0.0` and `## 1.0.0-rc.1+build.7`, version 1.0.0-rc.1 is installed and the latest version is 1.0.0
 - **THEN** only the section of 1.0.0 is shown
 
 #### Scenario: Latest section with build metadata
