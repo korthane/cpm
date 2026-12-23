@@ -19,7 +19,8 @@ rightmost identity column, one row per resource. Two tabs:
   (`vX.Y.Z`, `disabled (vX.Y.Z)`, or `—` when absent) and the latest
   available version in the pinned column. Versions behind latest are
   highlighted with a `↑` marker. Plugin actions: enable, disable, update,
-  uninstall, and install into a profile where the plugin is missing.
+  uninstall, and install into a profile where the plugin is missing; one key
+  updates a plugin in every profile, another every outdated plugin.
   Marketplace actions: add, update, remove.
 - **MCP** — the same layout for MCP servers (presence and target per profile).
   MCP has no update concept; v1 supports viewing and removing servers.
@@ -139,6 +140,8 @@ kicks in); malformed YAML or an unknown key (e.g. `profile:` instead of
 | `tab` / `shift+tab` | cycle between the Plugins and MCP tabs |
 | `/` | filter rows by name (see below) |
 | `esc` | clear the active name filter |
+| `f` | show only outdated plugins, or all again (Plugins tab; see below) |
+| `A` | update all outdated plugins in all profiles (Plugins tab; asks `y/n`) |
 | `r` | reload the active tab's data |
 | `q` / `ctrl+c` | quit |
 
@@ -172,13 +175,27 @@ not just the rows on screen.
 keys operate on the visible subset. `esc` clears the filter and restores the
 full list, both from inside the input and while navigating an already-filtered
 list. While the input is focused every rune goes into it: `q` does not quit and
-`e`/`d`/`u`/`x`/`i` do not fire actions, and the help line shows only the keys
+`e`/`d`/`u`/`U`/`A`/`x`/`i` do not fire actions, and the help line shows only the keys
 that work in that mode. Only `ctrl+c` (quit) and `tab`/`shift+tab` (which close
 the input, keep the query, and switch tabs) still act, since neither is useful
 as literal text. With the input closed and a filter still applied, an indicator
 above the table shows the query and the match count, and the help line gains
-`esc: clear filter`, so an active filter is never invisible. Each tab keeps its
+`(esc: clear)`, so an active filter is never invisible. Each tab keeps its
 own query, so switching tabs does not disturb the other's filter.
+
+### Showing only outdated plugins
+
+`f` on the Plugins tab keeps only the plugins that are outdated in at least one
+profile, with their cells in all profiles, and `f` again shows everything. It
+combines with the name filter: a plugin must pass both, and `esc` clears only
+the name filter. Folds are suspended and marketplace headers count hidden
+plugins, as with the name filter. A line above the table (`outdated only
+(2/45)`) says that the view is on. A plugin leaves the view once no profile has
+an outdated install of it. If nothing is left, the line below the table says so;
+it adds `(marketplaces of N profiles unknown)` when a profile's marketplace list
+could not be read, because its plugins may be behind without cpm knowing.
+
+### Actions
 
 Plugins tab, on a plugin row, applied to the selected cell:
 
@@ -187,6 +204,7 @@ Plugins tab, on a plugin row, applied to the selected cell:
 | `e` | enable (disabled plugin) |
 | `d` | disable (enabled plugin) |
 | `u` | update (installed plugin) |
+| `U` | update in every profile where it is outdated, whichever cell is selected |
 | `x` | uninstall (installed plugin; asks `y/n`) |
 | `i` | install into a profile where the plugin is absent |
 | `o` | open the change link of an outdated install in the browser |
@@ -210,10 +228,28 @@ Plugins tab, on a marketplace header row:
 | `enter` / `space` | fold or unfold the group (folded headers show `(n plugins)`) |
 | `i` | add the marketplace to a profile where it is missing |
 | `u` | update the marketplace clone in the selected profile |
+| `U` | update the marketplace clone in every profile that has it |
 | `x` | remove the marketplace from the selected profile (asks `y/n`) |
 
 Adding needs a usable source: it is refused when no profile knows the
 marketplace's source or when profiles disagree about it.
+
+`U` and `A` are the actions that reach beyond the selected profile:
+
+- `A` covers the plugins the active filters keep, including those in folded
+  groups or scrolled off the screen. Its prompt names up to 10 of them. `U`
+  does not ask, like `u`.
+- Profiles are updated in parallel, the plugins of one profile one after the
+  other. A failure does not stop the rest.
+- The status line shows the progress and then a summary such as `updated 4, 1
+  failed: foo@mp in work: …`. The summary stays until you press a key, even if
+  a prompt was open when the updates ended.
+- Installs at project or local scope and profiles with another action in
+  progress are counted as skipped. Profiles that are loading or failed to load
+  are counted as not loaded.
+- A second `U` or `A` is refused while one is running.
+- If a profile's own catalog does not have the newest version yet, its update
+  succeeds without a change and the cell keeps its `↑`.
 
 MCP tab:
 
@@ -228,11 +264,11 @@ profile that lacks its marketplace adds the marketplace there first (when its
 source is known from another profile), then installs; without a usable source
 the install is refused with a hint. Destructive actions
 (`x` uninstall/remove) require a `y` confirmation; any other key cancels
-(`ctrl+c` still quits). After an action succeeds, only the affected profile's
-data is reloaded.
+(`ctrl+c` still quits). After an action succeeds, only the data of the profiles
+it changed is reloaded.
 
 All plugin and marketplace mutations run with `--scope user`, so they only ever
-edit the selected profile's own config (`marketplace update` has no scope flag;
+edit a profile's own config (`marketplace update` has no scope flag;
 for `marketplace remove` the flag is what keeps the removal from hitting every
 scope). A plugin installed at project or local scope
 (cwd-dependent, shown identically in every column) cannot be managed from cpm —

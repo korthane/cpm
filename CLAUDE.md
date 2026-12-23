@@ -184,7 +184,7 @@ behavior.
   background (`xdg-open` may block until the browser exits; killing it
   would report a failure for a page that opened). The `changes:` status
   text renders in the existing status slot, so `chromeLines` is unchanged;
-  `View` computes the link once and width-caps both help lines, which
+  `View` computes the link once and width-caps every help line, which
   `chromeLines` budgets one row each. The `o: open changes` hint is hidden
   while a confirmation is pending: `o` would answer the prompt.
 - `claude mcp list` has no `--json` mode and health-checks every server, so it
@@ -216,6 +216,20 @@ behavior.
   This holds within one process only: a CLI `refresh` (or `outdated
   --refresh`) is not coordinated with a TUI or `claude` on the same profile —
   documented, not locked.
+- Bulk updates (`internal/ui/bulk.go`; `U`, `A`) are a `bulkPlan` of per-column
+  step queues run by a `bulkRun`. A column is `busy` from the start until its
+  queue is empty, so the one-writer rule holds; each step answers with
+  `bulkStepMsg`, not `actionDoneMsg`, which would release and reload the column
+  between steps. The run ends in `finishBulkStep`, so a plan without steps must
+  never be started: it would never end and block every later run. Texts that
+  claim completeness (`already up to date in all profiles`, …) go through
+  `bulkPlan.emptyText`, which withholds them while a profile is not loaded or
+  has `MarketplacesUnknown`, like `cpm outdated`.
+- The status line shows the first of: prompt, `summary` (last bulk result),
+  `status`, bulk progress (derived, never written), change link. `summary` is
+  separate because prompts and other actions overwrite `status`. One key press
+  dismisses one message (`dismissMessage`), so a path that hands a key from one
+  handler to another must not dismiss twice.
 - All mutations pin `--scope user`: the CLI auto-detects scope otherwise, so
   acting on a project/local-scope row (cwd-dependent, identical in every
   column) would edit config shared by all profiles. The UI additionally
@@ -244,9 +258,11 @@ behavior.
   answer for `IsDefault` profiles with an empty profile dir — the runner
   strips the ambient env var when the dir is empty — and a clean logged-in
   fallback wins.
-- The `/` name filter is applied inside the `pluginGroups`/`mcpRows` accessors
-  (`internal/ui/app.go`), so every consumer — view, row count, folding,
-  selection, actions — sees the same filtered set through one choke point. Two
+- The `/` name filter and the outdated view (`f`, `outdatedOnly`) are applied in
+  `narrowGroups` (`internal/ui/app.go`), called by the `pluginGroups` accessor
+  (row count, folding, selection, actions) and by `viewPlugins`, which also
+  needs the unfiltered groups — so every consumer sees the same filtered set
+  through one choke point; `mcpRows` is its MCP counterpart. Two
   consequences: a filter forces the fold map to `nil` (`activeFolds`), because
   a folded group would otherwise hide matches, and the indicator's match-count
   denominator must come from the *unfiltered* `allPluginGroups`/`allMCPRows`.
@@ -270,8 +286,9 @@ behavior.
   space as a literal rune to find, and no name contains one, so an accidental
   trailing space would empty the table and read as an over-narrow filter. The
   UI stores the query already normalized (`setQuery`), not just matching on the
-  normalized form: every "is a filter active" test keys off the stored query
-  being non-empty, so a whitespace-only query would otherwise be active to the
+  normalized form: the "is a filter active" tests (`narrowed`,
+  `pluginsNarrowed`, which also ask for the outdated view) key off the stored
+  query being non-empty, so a whitespace-only query would otherwise be active to the
   UI and empty to the filters — suspending folds and drawing an indicator for a
   filter that hides nothing.
 - Because `activeFolds` is `nil` under a filter, `toggleFold` is a no-op there
@@ -307,12 +324,15 @@ behavior.
   user their query matched nothing over a table of spinners. `filterLine` drops
   the parenthetical until no column is loading, keeping the query visible so the
   filter is never silent. The key that clears it is advertised in the help line
-  (`esc: clear filter`, only while a query is applied), not in the indicator:
+  (`/: filter (esc: clear)`, only while a query is applied), not in the indicator:
   users look for keys where every other key hint already lives.
 - `rowWindow` (`internal/ui/app.go`) sizes the scroll window as
   `height - chromeLines()`, where `chromeLines` is the count of non-body lines.
-  It is not a constant: the filter line adds one, and focusing the filter input
-  removes one (the action help line is suppressed in that mode). Getting it
+  It is not a constant: the filter line adds one, and the help takes three lines
+  on the Plugins tab, two on the MCP tab and one while the filter input is
+  focused (`helpRows`; the update-all prompt fills the same rows with names).
+  `View` must not end in a newline: Bubble Tea counts the empty line after it
+  and drops the tab bar. Getting it
   wrong does not fail loudly — it silently scrolls header chrome off-screen.
 - Outdated flags use a custom segment-wise numeric version compare in
   `internal/model` (leading `v` ignored, missing segment = 0, pre-release <

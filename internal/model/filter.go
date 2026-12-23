@@ -1,6 +1,7 @@
 package model
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/sahilm/fuzzy"
@@ -56,6 +57,37 @@ func FilterPluginGroups(groups []PluginGroup, query string) []PluginGroup {
 		}
 	}
 	return out
+}
+
+// FilterOutdatedGroups keeps the plugins outdated in at least one profile, in
+// input order, and drops groups left without one. Dropped plugins are added to
+// HiddenPlugins, on top of what a name filter already hid.
+func FilterOutdatedGroups(groups []PluginGroup) []PluginGroup {
+	out := make([]PluginGroup, 0, len(groups))
+	for _, g := range groups {
+		var plugins []PluginRow
+		for _, p := range g.Plugins {
+			if slices.ContainsFunc(p.Cells, func(c PluginCell) bool { return c.Outdated }) {
+				plugins = append(plugins, p)
+			}
+		}
+		if len(plugins) == 0 {
+			continue
+		}
+		g.HiddenPlugins += len(g.Plugins) - len(plugins)
+		g.Plugins = plugins
+		out = append(out, g)
+	}
+	return out
+}
+
+// CountPlugins is the number of plugins in groups.
+func CountPlugins(groups []PluginGroup) int {
+	n := 0
+	for _, g := range groups {
+		n += len(g.Plugins)
+	}
+	return n
 }
 
 // CountPluginEntries is the number of matchable names in groups: every plugin
