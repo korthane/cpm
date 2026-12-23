@@ -20,7 +20,7 @@
 
 - [ ] 3.1 Add the outdated filter to `internal/model` and verify with unit tests: any-profile rule, order, hidden count together with the name filter, dropped empty groups, input groups not modified
 - [ ] 3.2 Add the `f` toggle and verify with tests: on and off, selection to the top, the highlighted plugin is the one an action targets, MCP tab, typed as text in the filter input on both tabs, `esc` keeps the view, folds suspended and restored, survives reload and tab switch, row leaves after an update
-- [ ] 3.3 Add the indicator, the input prompt and the empty-view line, and verify with tests: exact texts from the spec, input prefix per tab, cursor visible in a narrow terminal, no numbers while loading, row window height on both tabs; correct the `filterLine` comment that says errored columns suppress the counts
+- [ ] 3.3 Add the indicator, the input prompt and the empty-view line, and verify with tests: exact texts from the spec including unknown marketplaces in the empty-view line, input prefix per tab, cursor visible in a narrow terminal, no numbers while loading, row window height on both tabs; correct the `filterLine` comment that says errored columns suppress the counts
 - [ ] 3.4 Show the `f: outdated` / `f: show all` hint and hide the fold hint in the view, and verify with help tests
 - [ ] 3.5 Document `f` in README.md and CLAUDE.md, including the CLAUDE.md passages about `pluginGroups` as choke point and about the stored query as the only sign of an active filter, and verify the texts against the spec
 

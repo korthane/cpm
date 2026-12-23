@@ -90,11 +90,20 @@ focused filter input MUST still say that the outdated view is on.
 ### Requirement: Empty outdated view
 If the view leaves no rows while all profiles have settled and there are rows
 to exclude, a line below the table SHALL say that no plugins are outdated, or
-that no outdated plugins match the name filter.
+that no outdated plugins match the name filter. If the marketplace state of a
+loaded profile is unknown, the line MUST say so.
 
 #### Scenario: Everything is current
 - **WHEN** no plugin is outdated and the view is on
 - **THEN** the table header stays and the line `no outdated plugins` is shown
+
+#### Scenario: With a name filter
+- **WHEN** the name filter `gam` is also active and no plugin passes both filters
+- **THEN** the line is `no outdated plugins match "gam"`
+
+#### Scenario: Marketplace state unknown
+- **WHEN** the view is empty and the marketplace list of one loaded profile failed
+- **THEN** the line, with or without a name filter, ends with `(marketplaces of 1 profile unknown)`
 
 #### Scenario: Still loading
 - **WHEN** a profile is still loading

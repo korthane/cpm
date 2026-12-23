@@ -88,10 +88,13 @@ installs.
 **An empty plan never becomes a run.** A run ends in the step handler, so a run
 without steps would never end and would block every later `U` and `A`. Building
 the plan returns the steps and the counts; without steps the key handler only
-writes the status. The "up to date", "no outdated plugins", "latest version is
-unknown" and "configured nowhere" texts need zero skipped, zero not loaded, and
+writes the status. The "up to date", "no outdated plugins to update", "latest
+version is unknown" and "configured nowhere" texts of `U` and `A` need zero skipped, zero not loaded, and
 no profile with `MarketplacesUnknown`: its own catalogs went unread, and
-`cpm outdated` makes no such claim for it either.
+`cpm outdated` makes no such claim for it either. The line of the empty outdated
+view is still drawn in that case, so the table is never silently empty, but it
+names the unknown marketplaces. For an errored profile it stays as it is: the
+column shows its own `error:`.
 
 **The outdated view is a second pure filter in `internal/model`.**
 `FilterOutdatedGroups` runs after `FilterPluginGroups` in one UI helper that
