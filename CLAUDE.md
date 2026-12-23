@@ -224,7 +224,8 @@ behavior.
   never be started: it would never end and block every later run. Texts that
   claim completeness (`already up to date in all profiles`, …) go through
   `bulkPlan.emptyText`, which withholds them while a profile is not loaded or
-  has `MarketplacesUnknown`, like `cpm outdated`.
+  has `MarketplacesUnknown`, like `cpm outdated`, and for `U` while an install
+  has no comparable version (`model.IsComparableVersion`).
 - The status line shows the first of: prompt, `summary` (last bulk result),
   `status`, bulk progress (derived, never written), change link. `summary` is
   separate because prompts and other actions overwrite `status`. One key press
@@ -279,7 +280,8 @@ behavior.
   no `@marketplace`: an empty name can never match, so counting it would report
   `(1/2)` for a lone bare plugin. The no-match empty state still gates on the
   *row* total, so a profile with marketplaces but no plugins installed still
-  has rows for the query to exclude.
+  has rows for the query to exclude. In the outdated view both numbers count
+  plugins only (`model.CountPlugins`): a marketplace is never outdated.
   Matching is `sahilm/fuzzy`'s order-preserving `FindNoSort` — plain `Find`
   sorts by score and would re-rank rows under a grouped table. The query is
   trimmed (`model.NormalizeQuery`, `internal/model/filter.go`): fuzzy treats a
@@ -299,10 +301,11 @@ behavior.
   the *unfolded* branch of `pinnedRowText`, which would make a group narrowed
   from five plugins to one look like a marketplace holding one plugin — while
   `x` on that header still removes the whole marketplace, hidden plugins
-  included. So `FilterPluginGroups` records what it dropped per group
-  (`PluginGroup.HiddenPlugins`) and the header renders it as `(+N hidden)`,
+  included. So `FilterPluginGroups` and `FilterOutdatedGroups` record what they
+  dropped per group (`PluginGroup.HiddenPlugins`, summed) and the header renders it as `(+N hidden)`,
   the filter's analog of the count a folded header shows. A marketplace-name
-  match keeps its group whole, so it hides nothing and the marker is absent.
+  match keeps its group whole, so the name filter hides nothing there; the
+  marker then appears only if the outdated view drops plugins.
 - The `no plugins match` / `no MCP servers match` empty state (`noMatchLine`) is
   gated on the *unfiltered* row set being non-empty **and** on no column still
   *loading* (`tabLoading`, not the spinner-scoped `anyLoading`). Loading columns

@@ -96,6 +96,10 @@ view is still drawn in that case, so the table is never silently empty, but it
 names the unknown marketplaces. For an errored profile it stays as it is: the
 column shows its own `error:`.
 
+The same applies to an install whose version cannot be compared (none reported,
+or a commit hash): `U` names it instead of the "up to date" text. `A` keeps "no
+outdated plugins to update", which does not say that all installs are current.
+
 **The outdated view is a second pure filter in `internal/model`.**
 `FilterOutdatedGroups` runs after `FilterPluginGroups` in one UI helper that
 takes the unfiltered groups. `pluginGroups` and `viewPlugins` both call it, so

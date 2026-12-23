@@ -306,6 +306,17 @@ func TestMergeLatestVersionsStaleWhenAnyProfileStale(t *testing.T) {
 	}
 }
 
+func TestIsComparableVersion(t *testing.T) {
+	t.Parallel()
+	for v, want := range map[string]bool{
+		"1.2.0": true, "v1.2.0": true, "202401": true, "": false, "0a1b2c3d4e5f": false,
+	} {
+		if got := IsComparableVersion(v); got != want {
+			t.Errorf("IsComparableVersion(%q) = %v, want %v", v, got, want)
+		}
+	}
+}
+
 func TestIsOutdated(t *testing.T) {
 	t.Parallel()
 	tests := []struct {

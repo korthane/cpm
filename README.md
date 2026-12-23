@@ -245,8 +245,12 @@ marketplace's source or when profiles disagree about it.
   failed: foo@mp in work: …`. The summary stays until you press a key, even if
   a prompt was open when the updates ended.
 - Installs at project or local scope and profiles with another action in
-  progress are counted as skipped. Profiles that are loading or failed to load
+  progress are counted as skipped, and for `U` on a marketplace also profiles
+  whose marketplace list could not be read (reload with `r`). Profiles that are loading or failed to load
   are counted as not loaded.
+- An install without a version that can be compared (none reported, or a commit
+  hash) is never updated by `U` or `A`; if nothing else is outdated, `U` says
+  that its version is unknown. `u` still updates it.
 - A second `U` or `A` is refused while one is running.
 - If a profile's own catalog does not have the newest version yet, its update
   succeeds without a change and the cell keeps its `↑`.

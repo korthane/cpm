@@ -130,6 +130,7 @@ func TestUpdateEverywhereWithNothingToDo(t *testing.T) {
 	project.Scope = "project"
 	unknown := having(at("foo", "2.0.0"))
 	unknown.MarketplacesUnknown = true
+	const versionUnknown = "nothing to update: installed version of foo@mp unknown in 1 profile"
 
 	tests := []struct {
 		name  string
@@ -139,6 +140,8 @@ func TestUpdateEverywhereWithNothingToDo(t *testing.T) {
 	}{
 		{"current", having(at("foo", "2.0.0")), nil, "foo@mp is already up to date in all profiles"},
 		{"latest unknown", having(at("unversioned", "1.0.0")), nil, "the latest version of unversioned@mp is unknown"},
+		{"installed unknown", having(at("foo", "")), nil, versionUnknown},
+		{"installed commit hash", having(at("foo", "0a1b2c3d4e5f")), nil, versionUnknown},
 		{"project scope", having(project), nil, "nothing to update: 1 skipped"},
 		{"flag-like name", having(at("-foo", "1.0.0")), nil, "nothing to update: 1 skipped"},
 		{"busy", having(at("foo", "1.0.0")), func(m *Model) { m.columns[0].busy = true }, "nothing to update: 1 skipped"},
@@ -168,7 +171,7 @@ func TestUpdateEverywhereWithNothingToDo(t *testing.T) {
 				t.Fatalf("A opened a prompt without steps")
 			}
 			want := tt.want
-			if !strings.HasPrefix(want, "nothing to update") {
+			if want == versionUnknown || !strings.HasPrefix(want, "nothing to update") {
 				want = "no outdated plugins to update"
 			}
 			wantStatus(t, m, want)
@@ -332,6 +335,17 @@ func TestOtherResultWaitsBehindBulkSummary(t *testing.T) {
 		wantStatus(t, m, text)
 		m, _ = press(t, m, "j")
 		wantStatus(t, m, "")
+	})
+	t.Run("arrived during the run, after a refusal", func(t *testing.T) {
+		m := behindModel(t, &claudecli.FakeRunner{}, having(at("foo", "1.0.0")), having(at("foo", "2.0.0")))
+		m, _ = press(t, m, "down")
+		m, cmd := press(t, m, "U")
+		m, _ = press(t, m, "U")
+		m, _ = update(t, m, failure)
+		m = runSteps(t, m, cmd)
+		wantStatus(t, m, "updated foo@mp in 1 profile")
+		m, _ = press(t, m, "j")
+		wantStatus(t, m, text)
 	})
 	t.Run("tab from the filter input", func(t *testing.T) {
 		m, _ := press(t, start(t), "/")

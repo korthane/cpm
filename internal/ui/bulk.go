@@ -51,9 +51,8 @@ type bulkRun struct {
 	// firstFailure describes the first failed step for the summary.
 	firstFailure string
 	// reload marks columns with a step that changed, or may have changed,
-	// the profile; fresh marks those whose only marketplace was updated.
+	// the profile.
 	reload []bool
-	fresh  []bool
 }
 
 func newBulkRun(plan bulkPlan, what string, doneText func(int) string) *bulkRun {
@@ -63,7 +62,6 @@ func newBulkRun(plan bulkPlan, what string, doneText func(int) string) *bulkRun 
 		doneText: doneText,
 		total:    plan.steps(),
 		reload:   make([]bool, len(plan.queues)),
-		fresh:    make([]bool, len(plan.queues)),
 	}
 }
 
@@ -98,9 +96,10 @@ func (p bulkPlan) leftOut() []string {
 }
 
 // emptyText is the status for a plan without steps. settled is the claim to
-// make when the plan covers everything; with gaps only the gaps are reported.
-func (p bulkPlan) emptyText(settled string) string {
-	parts := p.leftOut()
+// make when the plan covers everything; with gaps, those of the plan and the
+// caller's own, only the gaps are reported.
+func (p bulkPlan) emptyText(settled string, gaps ...string) string {
+	parts := append(p.leftOut(), gaps...)
 	if p.unknownMarkets > 0 {
 		parts = append(parts, unknownMarketsText(p.unknownMarkets))
 	}
@@ -199,6 +198,18 @@ func (m Model) planMarketplaceUpdates(row model.MarketplaceRow) bulkPlan {
 	return plan
 }
 
+// incomparableInstalls counts the profiles whose installed version says nothing
+// about being current.
+func incomparableInstalls(row model.PluginRow) int {
+	n := 0
+	for _, cell := range row.Cells {
+		if cell.State != model.Absent && !model.IsComparableVersion(cell.Version) {
+			n++
+		}
+	}
+	return n
+}
+
 // startUpdateEverywhere updates the selected plugin or marketplace in every
 // profile that has it (and, for a plugin, is behind).
 func (m Model) startUpdateEverywhere() (tea.Model, tea.Cmd) {
@@ -213,6 +224,7 @@ func (m Model) startUpdateEverywhere() (tea.Model, tea.Cmd) {
 	group := sel.groups[sel.ref.group]
 	var plan bulkPlan
 	var target, settled string
+	var gaps []string
 	if sel.ref.kind == rowMarketplace {
 		plan = m.planMarketplaceUpdates(group.Marketplace)
 		target = "marketplace " + group.Marketplace.Name
@@ -224,10 +236,13 @@ func (m Model) startUpdateEverywhere() (tea.Model, tea.Cmd) {
 		settled = target + " is already up to date in all profiles"
 		if row.LatestVersion == "" {
 			settled = "the latest version of " + target + " is unknown"
+		} else if n := incomparableInstalls(row); n > 0 {
+			gaps = append(gaps, fmt.Sprintf("installed version of %s unknown in %s",
+				target, plural(n, "profile")))
 		}
 	}
 	if plan.steps() == 0 {
-		m.setStatus(plan.emptyText(settled), false)
+		m.setStatus(plan.emptyText(settled, gaps...), false)
 		return m, nil
 	}
 	return m.startBulk(newBulkRun(plan,
@@ -331,7 +346,6 @@ func (m Model) finishBulkStep(msg bulkStepMsg) (tea.Model, tea.Cmd) {
 	} else {
 		run.updated++
 		run.reload[msg.index] = true
-		run.fresh[msg.index] = refreshedAllCatalogs(actionDoneMsg(msg), *col)
 	}
 
 	run.queues[msg.index] = run.queues[msg.index][1:]
@@ -342,7 +356,8 @@ func (m Model) finishBulkStep(msg bulkStepMsg) (tea.Model, tea.Cmd) {
 	col.busy = false
 	var cmd tea.Cmd
 	if run.reload[msg.index] {
-		cmd = m.reloadColumn(msg.index, col.latest.Stale && !run.fresh[msg.index])
+		cmd = m.reloadColumn(msg.index,
+			col.latest.Stale && !refreshedAllCatalogs(actionDoneMsg(msg), *col))
 	}
 	if run.steps() == 0 {
 		m.bulk = nil

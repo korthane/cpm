@@ -22,8 +22,12 @@ not outdated MUST NOT be touched.
 - **THEN** it is updated in that profile
 
 #### Scenario: Nothing is behind
-- **WHEN** all profiles are loaded with a known marketplace state, the latest version is known, no install is outdated, and the user presses `U`
+- **WHEN** all profiles are loaded with a known marketplace state, the latest version is known, every installed version can be compared with it, no install is outdated, and the user presses `U`
 - **THEN** no update runs and the status says the plugin is already up to date in all profiles
+
+#### Scenario: Installed version is unknown
+- **WHEN** the latest version is known, no install is outdated, one install reports no version or a commit hash, and the user presses `U`
+- **THEN** no update runs and the status says that there is nothing to update and that the installed version is unknown in 1 profile
 
 #### Scenario: Latest version is unknown
 - **WHEN** all profiles are loaded with a known marketplace state, no latest version is known for the plugin, and the user presses `U`
