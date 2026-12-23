@@ -36,6 +36,14 @@ The part after the first `-` SHALL be compared by the semver precedence rules: i
 - **WHEN** version 1.0.0-rc9 is installed and the latest version is 1.0.0-rc10
 - **THEN** the plugin is not outdated, because semver compares `rc9` and `rc10` as text
 
+#### Scenario: Number before text that starts with a digit
+- **WHEN** version 1.0.0-2 is installed and the latest version is 1.0.0-1a
+- **THEN** the plugin is outdated
+
+#### Scenario: Additional identifier is zero
+- **WHEN** version 1.0.0-beta is installed and the latest version is 1.0.0-beta.0
+- **THEN** the plugin is outdated
+
 #### Scenario: Semver example order
 - **WHEN** the versions 1.0.0-alpha, 1.0.0-alpha.1, 1.0.0-alpha.beta, 1.0.0-beta, 1.0.0-beta.2, 1.0.0-beta.11, 1.0.0-rc.1 and 1.0.0 are compared
 - **THEN** each one is older than the next
@@ -57,6 +65,10 @@ Versions with fewer or more than three numbers SHALL be compared number by numbe
 
 #### Scenario: Four numbers
 - **WHEN** version 1.2.3.4 is installed and the latest version is 1.2.3.10
+- **THEN** the plugin is outdated
+
+#### Scenario: Number larger than a machine integer
+- **WHEN** version 1.0.9 is installed and the latest version is 1.0.10000000000000000000
 - **THEN** the plugin is outdated
 
 ### Requirement: Changelog headings can carry build metadata

@@ -27,23 +27,23 @@ When a plugin name and its latest version do not both fit, the table SHALL cut t
 ### Requirement: An extremely long version leaves space for names
 A latest version SHALL be cut, with `…` as the mark, only when it needs more than half of the name column and the names need the rest.
 
-#### Scenario: Version of 60 characters
-- **WHEN** the terminal is 80 columns wide and one plugin has a latest version of 60 characters
-- **THEN** that version is cut with `…` and the start of every plugin name is still shown
+#### Scenario: Long name and long version
+- **WHEN** the terminal is 80 columns wide and a plugin with a 36-character name has a latest version of 60 characters
+- **THEN** its row shows the start of the name with `…` and the start of the version with `…`, and the version has half of the name column
 
 ### Requirement: A cut marketplace row keeps its count
-When a marketplace row does not fit, the table SHALL cut the marketplace name and keep the count after it, because the actions of the row also affect the plugins that are not shown.
+When a marketplace row does not fit, the table SHALL cut the marketplace name and keep the count after it, because the actions of the row also affect the plugins that are not shown. Only when the column is too narrow for the count itself SHALL the row be cut at its end.
 
 #### Scenario: Long marketplace name with hidden plugins
-- **WHEN** a marketplace row with 2 hidden plugins is wider than the name column
+- **WHEN** the terminal is 80 columns wide and the row of a marketplace with a 50-character name and 2 hidden plugins is shown
 - **THEN** the row shows the start of the name, `…`, and `(+2 hidden)`
 
 #### Scenario: Long marketplace name, folded
-- **WHEN** a folded marketplace row with 3 plugins is wider than the name column
+- **WHEN** the terminal is 80 columns wide and the group of a marketplace with a 50-character name and 3 plugins is folded
 - **THEN** the row shows the start of the name, `…`, and `(3 plugins)`
 
 ### Requirement: The stale mark does not take space from names
-When a catalog refresh failed, the header SHALL read `latest (stale)` if that fits without cutting more of the names. Otherwise `latest` SHALL stay in its place and `(stale)` SHALL be shown on the line above it.
+When a catalog refresh failed, the header SHALL read `latest (stale)` if that fits without cutting more of the names. Otherwise `(stale)` SHALL be shown on the line above `latest`. The stale mark SHALL NOT change how names and versions are cut or where the versions start.
 
 #### Scenario: Wide enough
 - **WHEN** a catalog refresh failed and the names leave space for `latest (stale)`
@@ -51,11 +51,18 @@ When a catalog refresh failed, the header SHALL read `latest (stale)` if that fi
 
 #### Scenario: Not wide enough
 - **WHEN** a catalog refresh failed, the terminal is 80 columns wide and a plugin name needs all the space beside the version
-- **THEN** the header shows `latest`, and `(stale)` is on the line above it
+- **THEN** the header shows `latest`, `(stale)` is on the line above it, and the name and the version are shown as they are without the stale mark
 
-### Requirement: Scrolling does not move the columns
-The widths of the columns SHALL depend on all rows of the current view, not only on the rows that are on the screen.
+### Requirement: Scrolling does not resize the name column
+The width of the name column and the place of `latest` inside it SHALL depend on all rows of the current view, not only on the rows that are on the screen.
 
 #### Scenario: Widest row scrolls away
 - **WHEN** the user scrolls until the widest marketplace row is no longer on the screen
-- **THEN** the same profile columns are shown and the `latest` header stays in the same place
+- **THEN** the name column keeps its width and `latest` keeps its place in it
+
+### Requirement: A wide profile column does not push out the name column
+When only one profile column fits beside the name column, that profile column SHALL be cut to the space that is left, so no line of the table is wider than the terminal. This SHALL hold for terminals of 40 columns or more.
+
+#### Scenario: Long profile path in 60 columns
+- **WHEN** the terminal is 60 columns wide and the selected profile has a path longer than 28 characters
+- **THEN** the profile column is cut and the latest versions are shown in full

@@ -21,7 +21,9 @@ See proposal.md for the motivation. What shapes the approach:
 - A natural order for `rc9` and `rc10`. Semver compares them as text, and a private order would disagree with every other tool.
 - Showing an update between builds of one version (`1.0.0+1` to `1.0.0+2`). Semver gives it no direction. When profiles have different builds of the same latest version, the first profile's spelling is shown, as already happens for `1.0` and `v1.0.0`; the link and changelog source rankings stay as they are.
 - Accepting build metadata in a marketplace `source.ref`. Such a ref is treated as a branch, so the latest version stays unknown; nothing wrong is shown.
-- The MCP tab layout, a shorter `WaitDelay`, and killing child processes that outlive `claude`.
+- Stable widths of the profile columns while scrolling. They depend on the rows on the screen today, on both tabs.
+- The status line of a single failed action, which puts the command before the reason and is cut at 80 columns. Bulk updates already show the reason first.
+- The names of the MCP tab, a shorter `WaitDelay`, and killing child processes that outlive `claude`.
 
 ## Decisions
 
@@ -29,7 +31,7 @@ See proposal.md for the motivation. What shapes the approach:
 
 `pinnedGroupColumn` gets the width of the pinned column's cap from the same function `render` uses, and computes over all rows of the view:
 
-1. version width = the widest of `latest`, all latest versions, and `(stale)` when stale;
+1. version width = the widest of `latest` and all latest versions;
 2. if name and version do not both fit, the version part is limited to the larger of half the cap and what the names leave free;
 3. name width = the widest title or plugin row, limited to the rest.
 
@@ -41,13 +43,17 @@ Alternatives: moving the count of hidden plugins to the filter line (loses the w
 
 Today the padding of on-screen rows carries the width of off-screen names. Marketplace rows no longer take part in the padding, so `tableColumn` gets a minimum width, set to the widest row of the view. Trailing spaces in a header cell would do the same but hide the intent.
 
+### Fit the first profile column
+
+`visibleColumns` always takes the first profile column, also when it is wider than the space left. Below about 70 columns the line then becomes wider than the terminal, and Bubble Tea cuts its right end: the version again. `render` limits every profile column to the space left. This applies to the MCP tab too, where the server name was cut the same way.
+
 ### `(stale)` goes on the second header line
 
-That line is blank in the pinned column, so nothing moves and the row count (`chromeLines`) does not change. The inline form stays when it fits beside the names, since README documents it.
+`(stale)` is one cell wider than `latest`, so it does not take part in the version width: it starts above `latest`, or as far left of it as it must to end inside the column. That line is blank in the pinned column, so nothing moves and the row count (`chromeLines`) does not change. The inline form stays when it fits beside the names, since README documents it.
 
 ### Split the version once, then compare by part
 
-`compareVersions` cuts the text at the first `+`, then the core from the pre-release at the first `-`. The core keeps today's segment comparison, including its fallback for segments such as `0rc1`. Pre-release identifiers get their own comparison, because the segment rule is wrong for them: it orders `2a` before `10`, and it converts to `int`, which overflows. Digits-only identifiers are compared by length without leading zeros, then as text.
+`compareVersions` cuts the text at the first `+`, then the core from the pre-release at the first `-`. The core keeps today's segment comparison, including its fallback for segments such as `0rc1`, except that two digits-only segments use the number comparison below. Pre-release identifiers get their own comparison, because the segment rule is wrong for them: it orders `2a` before `10`, and it converts to `int`, which overflows. Digits-only identifiers are compared by length without leading zeros, then as text.
 
 A semver library was rejected again: it refuses `1.2.3.4` and `1.2`.
 
@@ -66,4 +72,5 @@ Alternatives:
 
 - [A child that still runs could write to the profile while cpm reloads it] → The same was possible before, after the reported failure. cpm cannot know what the child does, and `r` reloads.
 - [`1.0.0-beta` becomes older than `1.0.0-beta.0`, and `rc10` stays older than `rc9`] → Both follow semver; the second is covered by a scenario so it is not "fixed" by accident.
+- [A child that writes after cpm closed the output can get SIGPIPE and die] → Unchanged from today, and Go gives no way to avoid it short of waiting without limit.
 - [At widths far below 80 columns even the count of a marketplace row cannot fit] → The row is cut at its end, as today.

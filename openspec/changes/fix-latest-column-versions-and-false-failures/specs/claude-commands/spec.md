@@ -7,7 +7,7 @@ Defines how cpm judges the result of a `claude` command it ran, in particular wh
 ## ADDED Requirements
 
 ### Requirement: A completed change is a success
-When `claude` ended successfully within the time limit, a command that changes a profile SHALL count as done, also when a child process keeps the output open. This covers every install, update, enable, disable and remove of a plugin, every change of a marketplace, the removal of an MCP server, and the marketplace refresh.
+When `claude` ended successfully and cpm stopped waiting for its output within the time limit, a command that changes a profile SHALL count as done, also when a child process keeps the output open. This covers every install, update, enable, disable and remove of a plugin, every change of a marketplace, the removal of an MCP server, and the marketplace refresh.
 
 #### Scenario: Single update
 - **WHEN** the user updates a plugin, `claude` ends successfully, and a child process keeps the output open
@@ -30,25 +30,29 @@ A change SHALL be reported as failed when `claude` ended with an error, also whe
 
 #### Scenario: Error and open output
 - **WHEN** `claude` ends with exit status 1 while a child process keeps the output open
-- **THEN** cpm reports the failure with the message that `claude` printed
+- **THEN** cpm reports the change as failed, and the reported error contains the message that `claude` printed
 
 ### Requirement: An expired time limit stays uncertain
-When the time limit of a change expired before cpm had its result, the result SHALL be uncertain: cpm reports a failure and reloads the profile, because the change can be partly done.
+When the time limit of a change expired before `claude` ended, or while cpm waited for output that stayed open, the change SHALL NOT count as done. For a change that the user started in the TUI, cpm reports a failure and reloads the profile, because the profile can be changed. The marketplace refresh SHALL keep its own fallback.
+
+#### Scenario: Refresh during a load
+- **WHEN** the time limit of the marketplace refresh expires during a load
+- **THEN** the load continues with the cached catalog, which is marked as stale
 
 #### Scenario: Time limit expires while the output is open
-- **WHEN** `claude` ended successfully, a child process keeps the output open, and the time limit expires before cpm stops waiting for the output
+- **WHEN** the user started a change, `claude` ended successfully, a child process keeps the output open, and the time limit expires before cpm stops waiting for the output
 - **THEN** cpm reports a failure and reloads the profile
 
 ### Requirement: Output that can be incomplete is not trusted
-A command whose output cpm shows as a list (plugins, marketplaces, MCP servers) SHALL fail when a child process keeps the output open, because the output can end in the middle of a line.
+A command whose output cpm shows as a list (plugins, marketplaces, MCP servers) SHALL fail when a child process keeps the output open longer than cpm waits for it, because the output can end in the middle of a line.
 
 #### Scenario: MCP list with an unfinished line
-- **WHEN** `claude mcp list` ends successfully while a child process still writes the last line
+- **WHEN** `claude mcp list` ends successfully while a child process keeps the output open longer than cpm waits, with the last line unfinished
 - **THEN** the MCP tab shows an error for the profile and not a server with a cut target
 
 ### Requirement: Child processes continue
-cpm SHALL NOT stop a child process that is still running after `claude` ended successfully within the time limit, because it can be legitimate background work.
+cpm SHALL NOT send a stop signal to a child process that is still running after `claude` ended successfully within the time limit, because it can be legitimate background work. cpm closes only its own end of the output, so a later write of the child can fail.
 
 #### Scenario: Background process
-- **WHEN** `claude` ended successfully and its child process is still running
+- **WHEN** `claude` ended successfully and its child process is still running without writing output
 - **THEN** cpm goes on and the child process keeps running
