@@ -22,11 +22,11 @@ not outdated MUST NOT be touched.
 - **THEN** it is updated in that profile
 
 #### Scenario: Nothing is behind
-- **WHEN** all profiles are loaded, the latest version is known, no install is outdated, and the user presses `U`
+- **WHEN** all profiles are loaded with a known marketplace state, the latest version is known, no install is outdated, and the user presses `U`
 - **THEN** no update runs and the status says the plugin is already up to date in all profiles
 
 #### Scenario: Latest version is unknown
-- **WHEN** no latest version is known for the plugin and the user presses `U`
+- **WHEN** all profiles are loaded with a known marketplace state, no latest version is known for the plugin, and the user presses `U`
 - **THEN** no update runs and the status says that the latest version is unknown
 
 ### Requirement: Update the selected marketplace in all profiles
@@ -65,13 +65,14 @@ plugins hidden by a filter MUST NOT be updated.
 - **THEN** the plugin is part of the update
 
 #### Scenario: Nothing to update
-- **WHEN** all profiles are loaded, no plugin kept by the filters is outdated, and the user presses `A`
+- **WHEN** all profiles are loaded with a known marketplace state, no plugin kept by the filters is outdated, and the user presses `A`
 - **THEN** no prompt opens and the status says there are no outdated plugins to update
 
 ### Requirement: Nothing can be updated
-If `U` or `A` finds no update it can run, and an install was skipped or a
-profile is not loaded, it SHALL start nothing, open no prompt, and report those
-counts at once. It MUST NOT claim that everything is up to date.
+If `U` or `A` finds no update it can run, and an install was skipped, a profile
+is not loaded, or its marketplace state is unknown, it SHALL start nothing, open
+no prompt, and report those counts at once. It MUST NOT claim that everything
+is up to date or that a latest version is unknown.
 
 #### Scenario: Only skipped installs
 - **WHEN** the only outdated installs are at project scope or in busy profiles and the user presses `U` or `A`
@@ -80,6 +81,10 @@ counts at once. It MUST NOT claim that everything is up to date.
 #### Scenario: A profile is not loaded
 - **WHEN** no loaded profile has an outdated install, one profile is loading or failed to load, and the user presses `U` or `A`
 - **THEN** the status says there is nothing to update and that 1 profile is not loaded
+
+#### Scenario: Marketplace state unknown
+- **WHEN** no install is outdated, the marketplace list of one loaded profile failed, and the user presses `U` on a plugin row or `A`
+- **THEN** the status says there is nothing to update and that the marketplaces of 1 profile are unknown
 
 #### Scenario: The next bulk update is possible
 - **WHEN** a bulk key found nothing it can run and the user presses `U` on a plugin that can be updated
@@ -167,7 +172,8 @@ the summary MUST be shown as an error and include the first failure.
 ### Requirement: The summary is not lost
 The summary SHALL stay until it was on screen and the user pressed a key. An
 open prompt hides it only until the prompt is answered, and the result of
-another action MUST NOT replace it. That result is shown after the summary.
+another action MUST NOT replace it. That result is shown after the summary,
+unless the key that dismisses the summary produces its own message.
 
 #### Scenario: Prompt open when the bulk update ends
 - **WHEN** a bulk update ends while a prompt for another profile is open and the user answers the prompt, with `y` or with another key
@@ -175,7 +181,11 @@ another action MUST NOT replace it. That result is shown after the summary.
 
 #### Scenario: Other action ends after the bulk update
 - **WHEN** the summary is on screen and an action in another profile fails
-- **THEN** the summary stays, and the failure is shown after the next key press
+- **THEN** the summary stays, and the failure is shown after a key press that produces no message of its own, such as `j` or `tab`, also from the focused filter input
+
+#### Scenario: Refusal during the bulk update
+- **WHEN** `U` was refused because a bulk update is running, that update ends, and the user presses a key
+- **THEN** the status line does not say that an update is in progress
 
 #### Scenario: Next key
 - **WHEN** the summary is on screen, no other message waits, and the user presses a key

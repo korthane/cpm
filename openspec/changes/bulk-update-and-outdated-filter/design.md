@@ -55,8 +55,12 @@ vanish unread. The status line picks the first of: open prompt, bulk summary,
 `m.status`, progress of the running `bulk`, change link. Progress is derived
 from the counters, so nothing has to write it. A key that is not an answer to a
 prompt clears the summary if there is one, else `m.status`; so a result that
-arrived behind the summary is shown next. An action started by that key writes
-its own status as usual.
+arrived behind the summary is shown next. If that key writes its own status, it
+replaces the waiting result, as one action result replaces another today.
+One key press clears one message: `handleFilterKey` passes `tab` on to
+`handleKey`, and the second call must not clear again. A refusal caused by the
+run ("in progress") is marked as such and dropped when the run ends, or it would
+appear after the summary; results of other actions are kept.
 - Alternative: write both through `setStatus`. Less code, but a failure report
   can be lost.
 
@@ -84,8 +88,10 @@ installs.
 **An empty plan never becomes a run.** A run ends in the step handler, so a run
 without steps would never end and would block every later `U` and `A`. Building
 the plan returns the steps and the counts; without steps the key handler only
-writes the status. The "up to date" and "configured nowhere" texts need zero
-skipped and zero not loaded.
+writes the status. The "up to date", "no outdated plugins", "latest version is
+unknown" and "configured nowhere" texts need zero skipped, zero not loaded, and
+no profile with `MarketplacesUnknown`: its own catalogs went unread, and
+`cpm outdated` makes no such claim for it either.
 
 **The outdated view is a second pure filter in `internal/model`.**
 `FilterOutdatedGroups` runs after `FilterPluginGroups` in one UI helper that
