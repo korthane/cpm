@@ -45,7 +45,9 @@ func TestOutdatedViewKeepsOnlyOutdatedPlugins(t *testing.T) {
 		t.Errorf("selection = %d, want the first row", m.selRow)
 	}
 
-	if m, _ = press(t, m, "f"); m.View() != all {
+	// Off must reset the selection too, so it starts away from the first row.
+	m, _ = press(t, m, "down")
+	if m, _ = press(t, m, "f"); m.View() != all || m.selRow != 0 {
 		t.Errorf("f did not restore the full table:\n%s", m.View())
 	}
 }
@@ -198,7 +200,7 @@ func TestFilterInputKeepsCursorVisibleOnResize(t *testing.T) {
 
 // Before the first size message the terminal width is unknown, not zero.
 func TestFilterInputBeforeFirstSizeShowsWholeQuery(t *testing.T) {
-	m := typeKeys(t, behindModel(t, &claudecli.FakeRunner{}, viewData()), "/", "d", "e", "l", "t", "a")
+	m := typeKeys(t, New(&claudecli.FakeRunner{}, testProfiles), "/", "d", "e", "l", "t", "a")
 	if line := viewLine(t, m.View(), filterPrompt); !strings.Contains(line, "delta") {
 		t.Errorf("input = %q, want the whole query", line)
 	}

@@ -185,7 +185,7 @@ own query, so switching tabs does not disturb the other's filter.
 ### Showing only outdated plugins
 
 `f` on the Plugins tab keeps only the plugins that are outdated in at least one
-profile, with their cells in all profiles, and `f` again shows everything. It
+profile, with their cells in all profiles, and `f` again turns the view off. It
 combines with the name filter: a plugin must pass both, and `esc` clears only
 the name filter. Folds are suspended and marketplace headers count hidden
 plugins, as with the name filter. A line above the table (`outdated only
