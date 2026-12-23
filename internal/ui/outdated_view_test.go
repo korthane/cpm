@@ -170,3 +170,25 @@ func TestFocusedFilterInputNamesOutdatedView(t *testing.T) {
 	m, _ = update(t, m, tea.WindowSizeMsg{Width: 32, Height: 24})
 	check(32)
 }
+
+// The cursor is a character in reverse video. Cutting the line keeps the escape
+// codes but drops the character, so an empty pair is a hidden cursor.
+func TestFilterInputKeepsCursorVisibleOnResize(t *testing.T) {
+	forceANSI(t)
+	base := typeKeys(t, behindModel(t, &claudecli.FakeRunner{}, viewData()), "f")
+	base, _ = update(t, base, tea.WindowSizeMsg{Width: 80, Height: 24})
+	base = typeKeys(t, base, append([]string{"/"}, strings.Split(strings.Repeat("abcdefgh", 5), "")...)...)
+	for back := range 41 {
+		for _, width := range []int{50, 30, 120} {
+			m := base
+			for range back {
+				m, _ = press(t, m, "left")
+			}
+			m, _ = update(t, m, tea.WindowSizeMsg{Width: width, Height: 24})
+			line := viewLine(t, m.View(), filterPrompt)
+			if !strings.Contains(line, "\x1b[7m") || strings.Contains(line, "\x1b[7m\x1b") {
+				t.Errorf("cursor %d from the end is hidden at width %d: %q", back, width, line)
+			}
+		}
+	}
+}

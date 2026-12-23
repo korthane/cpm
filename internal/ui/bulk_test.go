@@ -243,7 +243,7 @@ func TestBulkRunReloadsOnlyChangedProfiles(t *testing.T) {
 			t.Errorf("p%d still busy", i)
 		}
 	}
-	wantStatus(t, m, "updated foo@mp in 1 profile, 2 failed: foo@mp in p0: boom")
+	wantStatus(t, m, "updated foo@mp in 1 profile, 2 failed: p0: boom")
 }
 
 func TestBulkStepDerivesUncertainFromTimeout(t *testing.T) {
@@ -313,7 +313,7 @@ func TestBulkSummarySurvivesPrompt(t *testing.T) {
 			wantStatus(t, m, "uninstall foo@mp from p1? y/n")
 
 			m, _ = press(t, m, answer)
-			wantStatus(t, m, "updated foo@mp in 0 profiles, 1 failed: foo@mp in p0: boom")
+			wantStatus(t, m, "updated foo@mp in 0 profiles, 1 failed: p0: boom")
 		})
 	}
 }
@@ -601,4 +601,16 @@ func TestBulkUpdateFromOlderCatalogKeepsMarker(t *testing.T) {
 	if line := viewLine(t, m.View(), "foo"); !strings.Contains(line, "v1.5.0 ↑") {
 		t.Errorf("row = %q, want v1.5.0 still marked outdated", line)
 	}
+}
+
+// One line must hold the plugin, the profile and the error.
+func TestFailedUpdateEverywhereFitsTerminal(t *testing.T) {
+	p := at("alpha-lsp", "1.0.0")
+	p.ID.Marketplace = "example-market"
+	m := behindModel(t, fails("/h/p0 alpha-lsp@example-market"), having(p))
+	m, _ = update(t, m, tea.WindowSizeMsg{Width: 80, Height: 24})
+	m, _ = press(t, m, "down")
+	m, cmd := press(t, m, "U")
+	m = runSteps(t, m, cmd)
+	wantStatus(t, m, "updated alpha-lsp@example-market in 0 profiles, 1 failed: p0: boom")
 }

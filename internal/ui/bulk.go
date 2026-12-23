@@ -41,13 +41,13 @@ type bulkPlan struct {
 // queue one step at a time, so a config dir never has two writers.
 type bulkRun struct {
 	bulkPlan
-	// what names the targets in the progress and prompt texts; doneText
-	// renders the summary's lead for a number of successful updates.
-	what     string
-	doneText func(updated int) string
-	total    int
-	updated  int
-	failed   int
+	// what describes the whole run in the progress and prompt texts. target
+	// is the one plugin or marketplace it updates, empty for several.
+	what    string
+	target  string
+	total   int
+	updated int
+	failed  int
 	// firstFailure describes the first failed step for the summary.
 	firstFailure string
 	// reload marks columns with a step that changed, or may have changed,
@@ -55,11 +55,11 @@ type bulkRun struct {
 	reload []bool
 }
 
-func newBulkRun(plan bulkPlan, what string, doneText func(int) string) *bulkRun {
+func newBulkRun(plan bulkPlan, what, target string) *bulkRun {
 	return &bulkRun{
 		bulkPlan: plan,
 		what:     what,
-		doneText: doneText,
+		target:   target,
 		total:    plan.steps(),
 		reload:   make([]bool, len(plan.queues)),
 	}
@@ -114,7 +114,11 @@ func (r *bulkRun) progress() string {
 }
 
 func (r *bulkRun) summary() message {
-	parts := []string{r.doneText(r.updated)}
+	lead := fmt.Sprintf("updated %d", r.updated)
+	if r.target != "" {
+		lead = fmt.Sprintf("updated %s in %s", r.target, plural(r.updated, "profile"))
+	}
+	parts := []string{lead}
 	if r.failed > 0 {
 		parts = append(parts, fmt.Sprintf("%d failed", r.failed))
 	}
@@ -246,10 +250,7 @@ func (m Model) startUpdateEverywhere() (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	return m.startBulk(newBulkRun(plan,
-		fmt.Sprintf("%s in %s", target, plural(plan.profiles(), "profile")),
-		func(updated int) string {
-			return fmt.Sprintf("updated %s in %s", target, plural(updated, "profile"))
-		}))
+		fmt.Sprintf("%s in %s", target, plural(plan.profiles(), "profile")), target))
 }
 
 // confirmUpdateAll arms the prompt for updating every outdated plugin the
@@ -274,8 +275,7 @@ func (m Model) confirmUpdateAll() (tea.Model, tea.Cmd) {
 	m.pending = &pendingAction{
 		verb: "update",
 		bulk: newBulkRun(plan,
-			fmt.Sprintf("%s in %s", plural(len(names), "plugin"), plural(plan.profiles(), "profile")),
-			func(updated int) string { return fmt.Sprintf("updated %d", updated) }),
+			fmt.Sprintf("%s in %s", plural(len(names), "plugin"), plural(plan.profiles(), "profile")), ""),
 		names: names,
 	}
 	return m, nil
@@ -339,7 +339,12 @@ func (m Model) finishBulkStep(msg bulkStepMsg) (tea.Model, tea.Cmd) {
 	if msg.err != nil {
 		run.failed++
 		if run.firstFailure == "" {
-			run.firstFailure = fmt.Sprintf("%s in %s: %v", msg.target, col.profile.Label, msg.err)
+			run.firstFailure = fmt.Sprintf("%s: %v", col.profile.Label, msg.err)
+			// The summary of a single target names it already; a second time
+			// would push the error off the line.
+			if run.target == "" {
+				run.firstFailure = msg.target + " in " + run.firstFailure
+			}
 		}
 		// Only a timed-out step may have written before it failed.
 		run.reload[msg.index] = run.reload[msg.index] || msg.uncertain

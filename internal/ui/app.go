@@ -732,8 +732,11 @@ func (m *Model) sizeFilterInput() {
 		return
 	}
 	m.filterInput.Width = max(1, m.width-lipgloss.Width(m.filterInput.Prompt)-1)
-	// The input rescrolls only when its cursor is set.
-	m.filterInput.SetCursor(m.filterInput.Position())
+	// The input keeps its old scroll window while the cursor is inside it;
+	// only a move to the end rebuilds the window at the new width.
+	pos := m.filterInput.Position()
+	m.filterInput.CursorEnd()
+	m.filterInput.SetCursor(pos)
 }
 
 // filterPrefix precedes the active tab's query, in the input and in the

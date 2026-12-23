@@ -249,11 +249,13 @@ marketplace's source or when profiles disagree about it.
   whose marketplace list could not be read (reload with `r`). Profiles that are loading or failed to load
   are counted as not loaded.
 - An install without a version that can be compared (none reported, or a commit
-  hash) is never updated by `U` or `A`; if nothing else is outdated, `U` says
-  that its version is unknown. `u` still updates it.
+  hash) is never updated by `U` or `A`. If nothing else is outdated, `U` says
+  that the installed version is unknown, or that the latest version is when no
+  catalog has one. `u` still updates such an install.
 - A second `U` or `A` is refused while one is running.
 - If a profile's own catalog does not have the newest version yet, its update
-  succeeds without a change and the cell keeps its `↑`.
+  succeeds but the cell can keep its `↑`: the version it now has is still
+  behind.
 
 MCP tab:
 
