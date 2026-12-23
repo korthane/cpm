@@ -650,3 +650,13 @@ func TestFailedUpdateEverywhereFitsTerminal(t *testing.T) {
 	m = runSteps(t, m, cmd)
 	wantStatus(t, m, "1 failed: alpha-lsp@example-market in p0: no network; updated 0, 1 profile not …")
 }
+
+// An outdated cell usually has a change link, so the link must give way.
+func TestBulkProgressTakesPrecedenceOverChangeLink(t *testing.T) {
+	m := outdatedFooModel(t, fooSource, installedSHA)
+	if got := renderedStatus(m); !strings.HasPrefix(got, "changes: ") {
+		t.Fatalf("status line = %q, want a change link before the run", got)
+	}
+	m, _ = press(t, m, "U")
+	wantStatus(t, m, "updating 0/1: foo@mp in 1 profile…")
+}

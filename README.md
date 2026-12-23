@@ -244,8 +244,9 @@ marketplace's source or when profiles disagree about it.
 - The status line shows the progress and then a summary such as `1 failed:
   foo@mp in work: …; updated 4`. The summary stays until you press a key, even if
   a prompt was open when the updates ended.
-- Installs at project or local scope and profiles with another action in
-  progress are counted as skipped, and for `U` on a marketplace also profiles
+- Outdated installs at project or local scope, or in a profile with another
+  action in progress, are counted as skipped, one per install. `U` on a
+  marketplace counts profiles: those with another action in progress and those
   whose marketplace list could not be read (reload with `r`). Profiles that are loading or failed to load
   are counted as not loaded.
 - An install without a version that can be compared (none reported, or a commit
