@@ -201,8 +201,8 @@ func TestDownFromFoldedGroupLandsOnNextHeader(t *testing.T) {
 
 func TestFooterHelpFollowsSelectedRowKind(t *testing.T) {
 	const (
-		marketHelp = "i: add  u: update  x: remove  enter: fold"
-		pluginHelp = "e: enable  d: disable  u: update  x: uninstall  i: install"
+		marketHelp = "i: add  x: remove  enter: fold"
+		pluginHelp = "e: enable  d: disable  x: uninstall  i: install"
 	)
 	p0 := withMarketplace(installedFoo(true), "mp", "a1b2c3", "2026-06-28")
 	m := modelWithCells(t, &claudecli.FakeRunner{}, p0)

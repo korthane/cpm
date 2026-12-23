@@ -277,3 +277,40 @@ func TestCountPluginEntriesSkipsUnnamedMarketplace(t *testing.T) {
 		t.Errorf("CountPluginMatches(%q) = %d, want %d", "solo", got, want)
 	}
 }
+
+func TestFilterOutdatedGroups(t *testing.T) {
+	t.Parallel()
+
+	mixed := group("mixed", "zeta", "alpha", "beta")
+	// Outdated in one profile is enough, whichever it is.
+	mixed.Plugins[0].Cells = []model.PluginCell{{}, {Outdated: true}}
+	mixed.Plugins[1].Cells = []model.PluginCell{{}, {}}
+	mixed.Plugins[2].Cells = []model.PluginCell{{Outdated: true}, {}}
+	current := group("current", "gamma")
+	current.Plugins[0].Cells = []model.PluginCell{{}, {}}
+	groups := []model.PluginGroup{mixed, current, group("empty")}
+
+	got := model.FilterOutdatedGroups(groups)
+	if want := []string{"mixed", "  zeta", "  beta"}; !slices.Equal(shape(got), want) {
+		t.Errorf("groups = %v, want %v", shape(got), want)
+	}
+	if got[0].HiddenPlugins != 1 {
+		t.Errorf("HiddenPlugins = %d, want 1", got[0].HiddenPlugins)
+	}
+	if model.CountPlugins(got) != 2 || model.CountPlugins(groups) != 4 {
+		t.Errorf("CountPlugins = %d of %d, want 2 of 4", model.CountPlugins(got), model.CountPlugins(groups))
+	}
+
+	// The name filter hides alpha, the outdated one eta; the counts add up.
+	three := group("three", "zeta", "alpha", "eta")
+	three.Plugins[0].Cells = []model.PluginCell{{Outdated: true}}
+	three.Plugins[1].Cells = []model.PluginCell{{Outdated: true}}
+	both := model.FilterOutdatedGroups(model.FilterPluginGroups([]model.PluginGroup{three}, "eta"))
+	if want := []string{"three", "  zeta"}; !slices.Equal(shape(both), want) || both[0].HiddenPlugins != 2 {
+		t.Errorf("both filters = %v hiding %d, want %v hiding 2", shape(both), both[0].HiddenPlugins, want)
+	}
+
+	if len(groups[0].Plugins) != 3 || groups[0].HiddenPlugins != 0 {
+		t.Error("FilterOutdatedGroups changed its input")
+	}
+}

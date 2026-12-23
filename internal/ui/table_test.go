@@ -237,8 +237,8 @@ func TestVerticalScrollKeepsSelectedRowVisible(t *testing.T) {
 	}
 	runner := &claudecli.FakeRunner{}
 	m := modelWithCells(t, runner, claudecli.PluginData{Installed: installed})
-	// Height 16 leaves room for 5 body rows next to the fixed chrome.
-	resized, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 16})
+	// Height 17 leaves room for 5 body rows next to the fixed chrome.
+	resized, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 17})
 	m = resized.(Model)
 
 	// 21 visible rows: the mp group header plus 20 plugins.

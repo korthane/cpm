@@ -115,7 +115,7 @@ func MergeLatestVersions(perProfile []claudecli.LatestVersions) (map[claudecli.P
 	for _, lv := range perProfile {
 		stale = stale || lv.Stale
 		for id, v := range lv.Versions {
-			if v == "" || isCommitHash(v) {
+			if !IsComparableVersion(v) {
 				continue
 			}
 			if cur, ok := latest[id]; !ok || versionLess(cur, v) {
@@ -189,10 +189,17 @@ func latestSourceBy(perProfile []claudecli.LatestVersions,
 // (the PluginCell.Outdated rule). An empty or commit-hash side is unknown,
 // never outdated: a hash has no order against a release version.
 func IsOutdated(installed, latest string) bool {
-	if isCommitHash(installed) || isCommitHash(latest) {
+	if !IsComparableVersion(installed) || !IsComparableVersion(latest) {
 		return false
 	}
 	return versionLess(installed, latest)
+}
+
+// IsComparableVersion reports whether v can be ordered against a release. An
+// install without such a version is not outdated, but not proven current
+// either.
+func IsComparableVersion(v string) bool {
+	return v != "" && !isCommitHash(v)
 }
 
 var hexRun = regexp.MustCompile(`^[0-9a-f]{6,64}$`)

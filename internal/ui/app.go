@@ -110,11 +110,28 @@ type Model struct {
 	// runes instead of firing.
 	filterInput   textinput.Model
 	filterEditing bool
-	// pending is a destructive action awaiting y/n confirmation.
+	// outdatedOnly narrows the plugins tab to outdated plugins, on top of its
+	// name query.
+	outdatedOnly bool
+	// pending is a destructive or bulk action awaiting y/n confirmation.
 	pending *pendingAction
 	// status is the transient status/error line; cleared on the next key.
 	status    string
 	statusErr bool
+	// statusFromBulk marks a refusal that stops being true with the bulk run.
+	statusFromBulk bool
+	// bulk is the running bulk update, nil when none is.
+	bulk *bulkRun
+	// summary is the result of the last bulk update. It is kept apart from
+	// status, which prompts and other actions overwrite, so a failure report
+	// cannot vanish unread.
+	summary message
+}
+
+// message is a status line text.
+type message struct {
+	text  string
+	isErr bool
 }
 
 // pendingAction is an action held back behind the confirmation prompt.
@@ -127,6 +144,10 @@ type pendingAction struct {
 	mcp         bool
 	marketplace bool
 	col         int
+	// bulk, when set, is the update a confirmation starts instead, for the
+	// plugins in names; target and col are unused then.
+	bulk  *bulkRun
+	names []string
 }
 
 // New builds the root model for the given profiles. All columns start in the
@@ -151,6 +172,9 @@ func New(r claudecli.Runner, profiles []config.Profile) Model {
 
 // filterPrompt labels the filter input and the closed-but-active indicator.
 const filterPrompt = "filter: "
+
+// outdatedLabel names the outdated view above the table.
+const outdatedLabel = "outdated only"
 
 // profileLoadedMsg delivers one profile's data; index addresses the column
 // and gen the load generation it belongs to.
@@ -372,12 +396,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.width = msg.Width
 		m.height = msg.Height
-		// Without a width the input never scrolls (bubbles disables its overflow
-		// window at Width <= 0), so a query longer than the line renders in full
-		// and fitWidth chops off the tail — including the cursor. Leave a cell
-		// for the cursor past the value, and never clamp to 0: a terminal too
-		// narrow for the prompt would otherwise turn scrolling back off.
-		m.filterInput.Width = max(1, m.width-lipgloss.Width(filterPrompt)-1)
+		m.sizeFilterInput()
 		return m, nil
 
 	case profileLoadedMsg:
@@ -438,31 +457,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.setStatus(fmt.Sprintf("%s %s in %s: done",
 				msg.verb, msg.target, col.profile.Label), false)
 		}
-		col.status = statusLoading
-		col.err = nil
-		col.gen++
-		stale := col.latest.Stale
-		// A successful update of the profile's only marketplace refreshed
-		// every catalog the stale marker covers; with several marketplaces
-		// the others stay unrefreshed, so the conservative flag is kept.
-		if msg.err == nil && msg.verb == "update marketplace" && len(col.plugins.Marketplaces) == 1 {
-			stale = false
-		}
-		cmds := []tea.Cmd{
-			refreshProfile(m.runner, msg.index, col.gen, col.profile, stale),
-			m.spinner.Tick,
-		}
-		// Plugin actions can add or remove plugin-provided MCP servers
-		// (plugin:<plugin>:<name>), so a loaded MCP tab must reload this
-		// column too or it keeps showing servers of an uninstalled plugin.
-		// The gen bump also supersedes any mcp list that read mid-mutation.
-		if m.mcpStarted {
-			col.mcpStatus = statusLoading
-			col.mcpErr = nil
-			col.mcpGen++
-			cmds = append(cmds, loadMCPProfile(m.runner, msg.index, col.mcpGen, col.profile.Path))
-		}
-		return m, tea.Batch(cmds...)
+		return m, m.reloadColumn(msg.index,
+			col.latest.Stale && !refreshedAllCatalogs(msg, *col))
+
+	case bulkStepMsg:
+		return m.finishBulkStep(msg)
 
 	case marketplaceAddedMsg:
 		// A failed add means the install is never attempted; route the failure
@@ -539,6 +538,38 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+// refreshedAllCatalogs reports whether a finished action refreshed every
+// catalog the profile's stale marker covers: a successful update of its only
+// marketplace. With several the others stay unrefreshed.
+func refreshedAllCatalogs(msg actionDoneMsg, col column) bool {
+	return msg.err == nil && msg.verb == "update marketplace" &&
+		len(col.plugins.Marketplaces) == 1
+}
+
+// reloadColumn refreshes a profile after a change; stale is the marker its
+// latest versions keep.
+func (m Model) reloadColumn(index int, stale bool) tea.Cmd {
+	col := &m.columns[index]
+	col.status = statusLoading
+	col.err = nil
+	col.gen++
+	cmds := []tea.Cmd{
+		refreshProfile(m.runner, index, col.gen, col.profile, stale),
+		m.spinner.Tick,
+	}
+	// Plugin actions can add or remove plugin-provided MCP servers
+	// (plugin:<plugin>:<name>), so a loaded MCP tab must reload this
+	// column too or it keeps showing servers of an uninstalled plugin.
+	// The gen bump also supersedes any mcp list that read mid-mutation.
+	if m.mcpStarted {
+		col.mcpStatus = statusLoading
+		col.mcpErr = nil
+		col.mcpGen++
+		cmds = append(cmds, loadMCPProfile(m.runner, index, col.mcpGen, col.profile.Path))
+	}
+	return tea.Batch(cmds...)
+}
+
 // columnLoading reports whether column i still has a load in flight — plugin
 // data, or MCP data once its lazy load has started.
 func (m Model) columnLoading(i int) bool {
@@ -566,7 +597,7 @@ func (m Model) handleKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if m.filterEditing {
 		return m.handleFilterKey(key)
 	}
-	m.setStatus("", false)
+	m.dismissMessage()
 	switch key.String() {
 	case "q", "ctrl+c":
 		return m, tea.Quit
@@ -614,6 +645,22 @@ func (m Model) handleKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m.startAction(key.String())
 		}
 		return m.startMCPAction(key.String())
+	case "U":
+		if m.tab == tabPlugins {
+			return m.startUpdateEverywhere()
+		}
+		return m, nil
+	case "A":
+		if m.tab == tabPlugins {
+			return m.confirmUpdateAll()
+		}
+		return m, nil
+	case "f":
+		if m.tab == tabPlugins {
+			m.outdatedOnly = !m.outdatedOnly
+			m.selRow = 0
+		}
+		return m, nil
 	case "enter", " ":
 		return m.toggleFold(), nil
 	case "o":
@@ -627,12 +674,12 @@ func (m Model) handleKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 // toggleFold flips the fold state of the selected marketplace group. Plugin
 // rows and the MCP tab ignore the key; during a y/n confirmation the key
-// never reaches here (handleConfirmKey resolves it first). An active filter
+// never reaches here (handleConfirmKey resolves it first). A narrowed table
 // ignores it too: activeFolds is nil there, so a fold recorded now would be
 // invisible until the filter is cleared and would then swallow rows the user
 // never folded.
 func (m Model) toggleFold() Model {
-	if m.tab != tabPlugins || m.filters[tabPlugins] != "" {
+	if m.tab != tabPlugins || m.pluginsNarrowed() {
 		return m
 	}
 	sel, ok := m.selectedPluginRef()
@@ -665,10 +712,40 @@ func (m *Model) enterTab() tea.Cmd {
 // already-filtered tab refines that query instead of starting over.
 func (m Model) openFilter() Model {
 	m.filterEditing = true
+	// One input serves both tabs, so its prompt follows the active one.
+	m.filterInput.Prompt = m.filterPrefix()
+	m.sizeFilterInput()
 	m.filterInput.SetValue(m.filters[m.tab])
 	m.filterInput.CursorEnd()
 	m.filterInput.Focus()
 	return m
+}
+
+// sizeFilterInput fits the input to the terminal. Without a width the input
+// never scrolls (bubbles disables its overflow window at Width <= 0), so a
+// query longer than the line renders in full and fitWidth chops off the tail —
+// including the cursor. Leave a cell for the cursor past the value, and never
+// clamp to 0: a terminal too narrow for the prompt would otherwise turn
+// scrolling back off.
+func (m *Model) sizeFilterInput() {
+	if m.width <= 0 {
+		return
+	}
+	m.filterInput.Width = max(1, m.width-lipgloss.Width(m.filterInput.Prompt)-1)
+	// The input keeps its old scroll window while the cursor is inside it;
+	// only a move to the end rebuilds the window at the new width.
+	pos := m.filterInput.Position()
+	m.filterInput.CursorEnd()
+	m.filterInput.SetCursor(pos)
+}
+
+// filterPrefix precedes the active tab's query, in the input and in the
+// indicator. It names the outdated view, which narrows the same rows.
+func (m Model) filterPrefix() string {
+	if m.tab == tabPlugins && m.outdatedOnly {
+		return outdatedLabel + ", " + filterPrompt
+	}
+	return filterPrompt
 }
 
 // closeFilter blurs the input and applies query to the active tab.
@@ -701,10 +778,15 @@ func (m *Model) setQuery(query string) {
 // still quits, and tab still switches tabs (closing the input, keeping the
 // query), because neither has a useful meaning as literal text.
 func (m Model) handleFilterKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
+	// Handled first: handleKey dismisses a message itself, and one key press
+	// must not dismiss two.
+	if k := key.String(); k == "tab" || k == "shift+tab" {
+		return m.closeFilter(m.filterInput.Value()).handleKey(key)
+	}
 	// As in handleKey: the transient status is dismissed by the next key, so an
 	// action's result cannot linger under the input and read as a reply to what
 	// is being typed.
-	m.setStatus("", false)
+	m.dismissMessage()
 	switch key.String() {
 	case "ctrl+c":
 		return m, tea.Quit
@@ -712,8 +794,6 @@ func (m Model) handleFilterKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.closeFilter(""), nil
 	case "enter":
 		return m.closeFilter(m.filterInput.Value()), nil
-	case "tab", "shift+tab":
-		return m.closeFilter(m.filterInput.Value()).handleKey(key)
 	}
 	var cmd tea.Cmd
 	m.filterInput, cmd = m.filterInput.Update(key)
@@ -722,37 +802,53 @@ func (m Model) handleFilterKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 }
 
 // filterLine renders the slot above the table header: the input while it is
-// focused, otherwise — with a query still applied — an indicator carrying the
-// query and how many of total rows survive it. A filter that is active but
+// focused, otherwise — with a query or the outdated view still applied — an
+// indicator naming them and how many of total entries survive. A filter that is active but
 // invisible would read as missing plugins. The key that drops it is advertised
 // in the help line instead, where every other key hint lives.
 //
-// counted says whether the caller's counts are drawn from every column. They
-// are not while any column loads or errors, because the accessors feeding them
-// skip such columns — so a reload under a filter would count 0 of 0 and read as
-// "your query matches nothing" over a table of spinners. Same lie the no-match
-// line is gated against, so the counts drop out until the numbers are whole.
+// counted says whether the caller's counts are settled. They are not while any
+// column loads, because the accessors feeding them skip such columns — so a
+// reload under a filter would count 0 of 0 and read as "your query matches
+// nothing" over a table of spinners. Same lie the no-match line is gated
+// against, so the counts drop out until then. An errored column is settled.
 func (m Model) filterLine(match, total int, counted bool) string {
 	if m.filterEditing {
 		return m.fitWidth(m.filterInput.View()) + "\n"
 	}
-	query := m.filters[m.tab]
-	if query == "" {
+	if !m.narrowed() {
 		return ""
 	}
-	text := filterPrompt + query
+	text := outdatedLabel
+	if query := m.filters[m.tab]; query != "" {
+		text = m.filterPrefix() + query
+	}
 	if counted {
-		text = fmt.Sprintf("%s%s (%d/%d)", filterPrompt, query, match, total)
+		text += fmt.Sprintf(" (%d/%d)", match, total)
 	}
 	return statusStyle.Render(m.fitWidth(text)) + "\n"
 }
 
 // filterVisible reports whether the active tab renders the filter line.
 func (m Model) filterVisible() bool {
-	return m.filterEditing || m.filters[m.tab] != ""
+	return m.filterEditing || m.narrowed()
 }
 
-// noMatchLine follows the table when the query matched nothing, so an active
+// pluginsNarrowed reports whether the plugins tab hides rows: by its name
+// query or by the outdated view.
+func (m Model) pluginsNarrowed() bool {
+	return m.filters[tabPlugins] != "" || m.outdatedOnly
+}
+
+// narrowed is pluginsNarrowed for the active tab.
+func (m Model) narrowed() bool {
+	if m.tab == tabPlugins {
+		return m.pluginsNarrowed()
+	}
+	return m.filters[m.tab] != ""
+}
+
+// noMatchLine follows the table when the filters kept nothing, so an active
 // filter is never mistaken for an empty profile. It is drawn below the table
 // rather than in place of it: the table carries the per-column spinners and
 // `error:` lines, which an errored profile needs even while its rows are gone.
@@ -762,12 +858,18 @@ func (m Model) filterVisible() bool {
 // non-empty one, over columns that are done loading, can mean "the query
 // excluded everything" — while a column loads its rows are merely not in yet.
 // The gate counts rows, not plugins: a profile with marketplaces but no plugins
-// installed still has rows for the query to exclude.
-func (m Model) noMatchLine(kind string, visible, total int, settled bool) string {
-	if visible > 0 || total == 0 || m.filters[m.tab] == "" || !settled {
+// installed still has rows for the query to exclude. note qualifies the claim.
+func (m Model) noMatchLine(kind, note string, visible, total int, settled bool) string {
+	if visible > 0 || total == 0 || !m.narrowed() || !settled {
 		return ""
 	}
-	text := fmt.Sprintf("no %s match %q", kind, m.filters[m.tab])
+	text := "no " + kind
+	if query := m.filters[m.tab]; query != "" {
+		text += fmt.Sprintf(" match %q", query)
+	}
+	if note != "" {
+		text += " (" + note + ")"
+	}
 	return statusStyle.Render(m.fitWidth(text)) + "\n"
 }
 
@@ -782,6 +884,11 @@ func (m Model) handleConfirmKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if key.String() != "y" {
 		m.setStatus(p.verb+" cancelled", false)
 		return m, nil
+	}
+	// The plan needs no recheck: its columns were loaded and idle, only a key
+	// can start work in such a column, and the prompt takes every key.
+	if p.bulk != nil {
+		return m.startBulk(p.bulk)
 	}
 	col := m.columns[p.col]
 	m.setStatus(fmt.Sprintf("%s %s in %s…", p.verb, p.target, col.profile.Label), false)
@@ -826,7 +933,7 @@ func (m Model) startAction(key string) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	if col.busy {
-		m.setStatus(col.profile.Label+" has an action in progress", true)
+		m.refuseDuringBulk(col.profile.Label + " has an action in progress")
 		return m, nil
 	}
 	if !actionAllowed(verb, row.Cells[m.selCol].State) {
@@ -939,7 +1046,7 @@ func (m Model) startMarketplaceAction(key string, row model.MarketplaceRow) (tea
 		return m, nil
 	}
 	if col.busy {
-		m.setStatus(col.profile.Label+" has an action in progress", true)
+		m.refuseDuringBulk(col.profile.Label + " has an action in progress")
 		return m, nil
 	}
 	// A failed marketplace list left this profile's configured set unknown:
@@ -1074,7 +1181,7 @@ func (m Model) startMCPAction(key string) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	if col.busy {
-		m.setStatus(col.profile.Label+" has an action in progress", true)
+		m.refuseDuringBulk(col.profile.Label + " has an action in progress")
 		return m, nil
 	}
 	if !row.Cells[m.selCol].Present {
@@ -1133,6 +1240,18 @@ func runPluginAction(r claudecli.Runner, index int, profileDir string,
 func (m *Model) setStatus(text string, isErr bool) {
 	m.status = text
 	m.statusErr = isErr
+	m.statusFromBulk = false
+}
+
+// dismissMessage clears the message on screen for a key press: the bulk
+// summary if there is one, else the status. A result that arrived behind the
+// summary is thereby shown next.
+func (m *Model) dismissMessage() {
+	if m.summary.text != "" {
+		m.summary = message{}
+		return
+	}
+	m.setStatus("", false)
 }
 
 var (
@@ -1177,37 +1296,69 @@ func (m Model) View() string {
 	link := m.changeLink(sel, selOK)
 	b.WriteString("\n")
 	b.WriteString(m.statusLine(link))
-	// Help lines are width-capped like the status line: chromeLines budgets
-	// one row each, and a soft-wrapped hint would scroll the headers away.
+	// No trailing newline: the renderer counts the empty line after it and
+	// drops the tab bar to make room.
+	for _, line := range m.helpLines(sel, selOK, link) {
+		b.WriteString("\n" + m.fitWidth(line))
+	}
+	return b.String()
+}
+
+// helpRows is the number of lines helpLines returns; chromeLines budgets one
+// row for each.
+func (m Model) helpRows() int {
+	switch {
+	case m.filterEditing:
+		return 1
+	case m.tab == tabMCP:
+		return 2
+	default:
+		return 3
+	}
+}
+
+// helpLines renders the key hints below the status line: general keys, then
+// the outdated view and update keys (plugins tab only), then the other actions
+// of the selected row. The update-all prompt lists its plugins there instead:
+// only its own keys work while it is open.
+func (m Model) helpLines(sel pluginSelection, selOK bool, link string) []string {
 	// While the input is focused every other key types a literal rune, so the
 	// navigation, action and quit hints would all be lies.
 	if m.filterEditing {
-		b.WriteString("\n" + m.fitWidth("enter: apply  esc: clear") + "\n")
-		return b.String()
+		return []string{"enter: apply  esc: clear"}
 	}
-	nav := "←/→/h/l ↑/↓/j/k: select  tab: switch  /: filter  r: reload  q: quit"
+	if m.pending != nil && m.pending.bulk != nil {
+		lines := packNames(m.pending.names, m.width, m.helpRows())
+		// Pad to the budgeted rows so the table does not move.
+		return append(lines, make([]string, m.helpRows()-len(lines))...)
+	}
+	filter := "/: filter"
 	if m.filters[m.tab] != "" {
-		nav += "  esc: clear filter"
+		filter += " (esc: clear)"
 	}
-	var actions string
-	switch {
-	case m.tab == tabMCP:
-		actions = "x: remove"
-	case selOK && sel.ref.kind == rowMarketplace:
-		actions = "i: add  u: update  x: remove"
-		// Folding is disabled while a filter is applied (see toggleFold).
-		if m.filters[tabPlugins] == "" {
+	general := "←/→/h/l ↑/↓/j/k: select  tab: switch  " + filter + "  r: reload  q: quit"
+	if m.tab == tabMCP {
+		return []string{general, "x: remove"}
+	}
+
+	updates := "f: outdated"
+	if m.outdatedOnly {
+		updates = "f: show all"
+	}
+	updates += "  u: update (U: all profiles, A: all outdated)"
+	// While a prompt is pending `o` answers it (as "no") instead.
+	if link != "" && m.pending == nil {
+		updates += "  o: open changes"
+	}
+	actions := "e: enable  d: disable  x: uninstall  i: install"
+	if selOK && sel.ref.kind == rowMarketplace {
+		actions = "i: add  x: remove"
+		// Folding is disabled in a narrowed table (see toggleFold).
+		if !m.pluginsNarrowed() {
 			actions += "  enter: fold"
 		}
-	default:
-		actions = "e: enable  d: disable  u: update  x: uninstall  i: install"
-		// While a prompt is pending `o` answers it (as "no") instead.
-		if link != "" && m.pending == nil {
-			actions += "  o: open changes"
-		}
 	}
-	b.WriteString("\n" + m.fitWidth(nav) + "\n" + m.fitWidth(actions) + "\n")
-	return b.String()
+	return []string{general, updates, actions}
 }
 
 // pluginSelection is the plugins-tab row under the selection: the filtered
@@ -1231,24 +1382,35 @@ func (m Model) selectedPluginRef() (pluginSelection, bool) {
 		true
 }
 
-// statusLine renders the confirmation prompt when one is pending, otherwise
-// the transient status/error text, otherwise link, the selected cell's
-// change link (possibly empty). The text is capped at the terminal width:
+// statusLine renders the first of: the pending confirmation prompt, the bulk
+// summary, the transient status/error text, the bulk progress, and link, the
+// selected cell's change link (possibly empty). The text is capped at the terminal width:
 // rowWindow budgets exactly one row for this line, so letting a long CLI
 // error soft-wrap would push the header chrome off-screen.
 func (m Model) statusLine(link string) string {
+	if m.pending != nil && m.pending.bulk != nil {
+		run := m.pending.bulk
+		return m.fitWidth(fmt.Sprintf("update %s (%s)? y/n", run.what, plural(run.total, "update")))
+	}
 	if m.pending != nil {
 		return m.fitWidth(fmt.Sprintf("%s %s from %s? y/n", m.pending.verb,
 			m.pending.target, m.columns[m.pending.col].profile.Label))
 	}
-	if m.status == "" {
-		if link != "" {
-			return statusStyle.Render(m.fitWidth("changes: " + link))
-		}
+	msg := m.summary
+	if msg.text == "" {
+		msg = message{text: m.status, isErr: m.statusErr}
+	}
+	if msg.text == "" && m.bulk != nil {
+		msg.text = m.bulk.progress()
+	}
+	if msg.text == "" && link != "" {
+		msg.text = "changes: " + link
+	}
+	if msg.text == "" {
 		return ""
 	}
-	text := m.fitWidth(m.status)
-	if m.statusErr {
+	text := m.fitWidth(msg.text)
+	if msg.isErr {
 		return errStyle.Render(text)
 	}
 	return statusStyle.Render(text)
@@ -1325,11 +1487,21 @@ func (m Model) changeLink(sel pluginSelection, ok bool) string {
 	return history
 }
 
-// pluginGroups is allPluginGroups narrowed by the plugins tab's query — the
-// choke point every consumer (view, row count, folding, actions) reads.
+// pluginGroups is allPluginGroups narrowed by the plugins tab's filters; the
+// row count, folding, selection and actions read it.
 func (m Model) pluginGroups() ([]model.PluginGroup, bool) {
 	groups, stale := m.allPluginGroups()
-	return model.FilterPluginGroups(groups, m.filters[tabPlugins]), stale
+	return m.narrowGroups(groups), stale
+}
+
+// narrowGroups applies the plugins tab's filters — the choke point shared with
+// viewPlugins, so the drawn rows and the rows keys act on cannot differ.
+func (m Model) narrowGroups(all []model.PluginGroup) []model.PluginGroup {
+	groups := model.FilterPluginGroups(all, m.filters[tabPlugins])
+	if m.outdatedOnly {
+		groups = model.FilterOutdatedGroups(groups)
+	}
+	return groups
 }
 
 // tabLoading reports whether a column is still loading the tab's data. The
@@ -1356,7 +1528,7 @@ func (m Model) tabLoading(t tab) bool {
 // filter is active, since a folded group would hide matching rows. The fold
 // state itself is kept, so clearing the filter restores it.
 func (m Model) activeFolds() map[string]bool {
-	if m.filters[tabPlugins] != "" {
+	if m.pluginsNarrowed() {
 		return nil
 	}
 	return m.folded
@@ -1370,18 +1542,25 @@ func (m Model) visiblePluginRefs(groups []model.PluginGroup) []rowRef {
 
 func (m Model) viewPlugins() string {
 	all, stale := m.allPluginGroups()
-	groups := model.FilterPluginGroups(all, m.filters[tabPlugins])
+	groups := m.narrowGroups(all)
 	refs := m.visiblePluginRefs(groups)
 	// The indicator counts matched entries, not rows: a marketplace header row
 	// the filter keeps only to hold a matching plugin is not itself a match, so
 	// counting rows would inflate both numbers. Folds are ignored too, so the
 	// count does not move when a group is folded.
+	match := model.CountPluginMatches(all, m.filters[tabPlugins])
+	total := model.CountPluginEntries(all)
+	kind, note := "plugins", ""
+	if m.outdatedOnly {
+		// A marketplace is never outdated, so only plugins are entries here.
+		match, total = model.CountPlugins(groups), model.CountPlugins(all)
+		kind = "outdated plugins"
+		if n := m.unknownMarkets(); n > 0 {
+			note = unknownMarketsText(n)
+		}
+	}
 	settled := !m.tabLoading(tabPlugins)
-	line := m.filterLine(
-		model.CountPluginMatches(all, m.filters[tabPlugins]),
-		model.CountPluginEntries(all),
-		settled,
-	)
+	line := m.filterLine(match, total, settled)
 	selRow := max(0, min(m.selRow, len(refs)-1))
 	start, end := m.rowWindow(len(refs))
 
@@ -1399,7 +1578,7 @@ func (m Model) viewPlugins() string {
 		table.profiles[i] = m.columns[i].groupColumn(i, groups, refs[start:end], rowSel, m.spinner.View())
 	}
 	return line + table.render() + m.overflowLine(start, end, len(refs)) +
-		m.noMatchLine("plugins", len(refs), len(visibleRefs(all, nil)), settled)
+		m.noMatchLine(kind, note, len(refs), len(visibleRefs(all, nil)), settled)
 }
 
 // allMCPRows builds the MCP comparison matrix from the currently loaded
@@ -1455,7 +1634,7 @@ func (m Model) viewMCP() string {
 		table.profiles[i] = m.columns[i].mcpColumn(i, rows[start:end], rowSel, m.spinner.View())
 	}
 	return line + table.render() + m.overflowLine(start, end, len(rows)) +
-		m.noMatchLine("MCP servers", len(rows), len(all), settled)
+		m.noMatchLine("MCP servers", "", len(rows), len(all), settled)
 }
 
 // rowWindow bounds the matrix rows rendered so the table fits the terminal
@@ -1478,14 +1657,10 @@ func (m Model) rowWindow(total int) (start, end int) {
 // an undercount silently scrolls the header chrome off-screen.
 func (m Model) chromeLines() int {
 	// Tab bar and blank line, three header lines, separator, trailing blank,
-	// status line, two help lines, and the overflow marker.
-	lines := 11
+	// status line, and the overflow marker.
+	lines := 9 + m.helpRows()
 	if m.filterVisible() {
 		lines++
-	}
-	if m.filterEditing {
-		// The action help line is suppressed while the input is focused.
-		lines--
 	}
 	return lines
 }

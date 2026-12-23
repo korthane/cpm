@@ -346,7 +346,7 @@ func TestFilterIndicatorShownWhileInputClosed(t *testing.T) {
 func TestHelpAdvertisesClearWhileFiltered(t *testing.T) {
 	m := modelWithCells(t, okRunner(), multiPlugins())
 
-	if view := m.View(); strings.Contains(view, "esc: clear filter") {
+	if view := m.View(); strings.Contains(view, "(esc: clear)") {
 		t.Errorf("idle help line advertises esc with no filter to clear:\n%s", view)
 	}
 
@@ -354,13 +354,13 @@ func TestHelpAdvertisesClearWhileFiltered(t *testing.T) {
 	m = typeKeys(t, m, "b", "e")
 	m, _ = press(t, m, "enter")
 
-	if view := m.View(); !strings.Contains(view, "esc: clear filter") {
+	if view := m.View(); !strings.Contains(view, "(esc: clear)") {
 		t.Errorf("help line does not say how to clear the applied filter:\n%s", view)
 	}
 
 	m, _ = press(t, m, "esc")
 
-	if view := m.View(); strings.Contains(view, "esc: clear filter") {
+	if view := m.View(); strings.Contains(view, "(esc: clear)") {
 		t.Errorf("help line still advertises esc after the filter was cleared:\n%s", view)
 	}
 }
@@ -420,7 +420,7 @@ func TestFilterLineShrinksRowWindow(t *testing.T) {
 		}
 	}
 	m := modelWithCells(t, okRunner(), claudecli.PluginData{Installed: installed})
-	resized, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 16})
+	resized, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 17})
 	m = resized.(Model)
 
 	if view := m.View(); !strings.Contains(view, "… rows 1–5 of 21") {
@@ -437,11 +437,11 @@ func TestFilterLineShrinksRowWindow(t *testing.T) {
 		t.Errorf("filter line did not shrink the row window to 4:\n%s", view)
 	}
 
-	// Focusing the input suppresses the action help line, which gives the row
-	// back: the filter line and that line cancel out.
+	// Focusing the input leaves one of the three help lines, which gives two
+	// rows back.
 	m, _ = press(t, m, "/")
-	if view := m.View(); !strings.Contains(view, "… rows 1–5 of 21") {
-		t.Errorf("focused input did not give the suppressed help line back to the window:\n%s", view)
+	if view := m.View(); !strings.Contains(view, "… rows 1–6 of 21") {
+		t.Errorf("focused input did not give the suppressed help lines back to the window:\n%s", view)
 	}
 }
 

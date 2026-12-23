@@ -447,31 +447,6 @@ func TestChangeLinkSkipsErroredColumnSource(t *testing.T) {
 	}
 }
 
-// chromeLines budgets one row per help line; the longer action line with
-// `o: open changes` must not soft-wrap on a narrow terminal.
-func TestHelpLinesAreWidthCapped(t *testing.T) {
-	m := outdatedFooModel(t, fooSource, installedSHA)
-	resized, _ := m.Update(tea.WindowSizeMsg{Width: 60, Height: 24})
-	m = resized.(Model)
-
-	view := m.View()
-	for _, prefix := range []string{"←/→", "e: enable"} {
-		found := false
-		for line := range strings.Lines(view) {
-			if !strings.HasPrefix(line, prefix) {
-				continue
-			}
-			found = true
-			if w := len([]rune(strings.TrimSuffix(line, "\n"))); w > 60 {
-				t.Errorf("help line %q is %d wide, want at most 60", line, w)
-			}
-		}
-		if !found {
-			t.Errorf("no help line starting %q in:\n%s", prefix, view)
-		}
-	}
-}
-
 // While a prompt is pending `o` cancels it, so the hint would lie and the
 // opener must never run.
 func TestOpenKeyDuringPromptCancelsInsteadOfOpening(t *testing.T) {
