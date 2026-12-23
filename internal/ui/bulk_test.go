@@ -562,3 +562,29 @@ func TestPackNames(t *testing.T) {
 		})
 	}
 }
+
+func TestTimedOutStepDoesNotStopTheQueue(t *testing.T) {
+	m := behindModel(t, &claudecli.FakeRunner{}, having(at("bar", "1.0.0"), at("foo", "1.0.0")))
+	m, _ = press(t, m, "A")
+	m, cmd := press(t, m, "y")
+	first := stepMsgs(t, cmd)[0]
+	first.err, first.uncertain = errors.New("timed out"), true
+
+	_, cmd = update(t, m, first)
+	if next := stepMsgs(t, cmd); len(next) != 1 || next[0].target != "foo@mp" {
+		t.Errorf("after a timeout came %+v, want foo@mp", next)
+	}
+}
+
+// The latest version is merged over all profiles, so an update can succeed
+// against a catalog that does not have it yet.
+func TestBulkUpdateFromOlderCatalogKeepsMarker(t *testing.T) {
+	m := behindModel(t, &claudecli.FakeRunner{}, having(at("foo", "1.0.0")), having(at("foo", "2.0.0")))
+	m, _ = press(t, m, "down")
+	m, cmd := press(t, m, "U")
+	m = runSteps(t, m, cmd)
+	m, _ = update(t, m, profileLoadedMsg{index: 0, gen: m.columns[0].gen, plugins: having(at("foo", "1.5.0"))})
+	if line := viewLine(t, m.View(), "foo"); !strings.Contains(line, "v1.5.0 ↑") {
+		t.Errorf("row = %q, want v1.5.0 still marked outdated", line)
+	}
+}

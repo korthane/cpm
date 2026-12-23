@@ -36,7 +36,7 @@ proposal.md, behavior in the specs):
 **A bulk run is a set of per-column queues, advanced by messages.** The model
 holds `bulk *bulkRun` with one queue of steps per column and the counters. Start
 marks each column with work `busy` and fires its first step. Every step returns
-`bulkStepMsg{index, step, err, uncertain}`; the handler updates the counters
+`bulkStepMsg`, the step's `actionDoneMsg` under its own type; the handler updates the counters
 and either fires the column's next step or finishes the column. When all queues
 are empty it writes the summary and drops `bulk`.
 - Alternative: one command per column that loops over its plugins. Less code,
