@@ -112,7 +112,7 @@ func (p bulkPlan) emptyText(settled string, gaps ...string) string {
 }
 
 func (r *bulkRun) progress() string {
-	return fmt.Sprintf("updating %s… %d/%d", r.what, r.updated+r.failed, r.total)
+	return fmt.Sprintf("updating %d/%d: %s…", r.updated+r.failed, r.total, r.what)
 }
 
 func (r *bulkRun) summary() message {

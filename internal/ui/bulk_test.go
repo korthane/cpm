@@ -122,7 +122,7 @@ func TestUpdateEverywhereTouchesOnlyOutdatedInstalls(t *testing.T) {
 	m = typeKeys(t, m, "down", "down", "right", "right", "right")
 
 	m, cmd := press(t, m, "U")
-	wantStatus(t, m, "updating foo@mp in 2 profiles… 0/2")
+	wantStatus(t, m, "updating 0/2: foo@mp in 2 profiles…")
 	m = runSteps(t, m, cmd)
 
 	if got, want := updateCalls(runner), []string{"/h/p0 foo@mp", "/h/p1 foo@mp"}; !slices.Equal(got, want) {
@@ -210,7 +210,7 @@ func TestBulkRunIsSequentialPerProfileAndParallelAcross(t *testing.T) {
 	if !m.columns[0].busy || m.columns[0].status != statusLoaded {
 		t.Error("p0 was released or reloaded between its steps")
 	}
-	wantStatus(t, m, "updating 2 plugins in 2 profiles… 1/4")
+	wantStatus(t, m, "updating 1/4: 2 plugins in 2 profiles…")
 	second := stepMsgs(t, cmd)
 	if len(second) != 1 || second[0].target != "foo@mp" || second[0].index != 0 {
 		t.Fatalf("after p0's first step came %+v, want foo@mp in p0", second)
@@ -375,7 +375,7 @@ func TestBulkProgressNeverReplacesMessage(t *testing.T) {
 	m, _ = update(t, m, steps[0])
 	wantStatus(t, m, "disable foo@mp in p2 failed: bang")
 	m, _ = press(t, m, "right")
-	wantStatus(t, m, "updating foo@mp in 2 profiles… 1/2")
+	wantStatus(t, m, "updating 1/2: foo@mp in 2 profiles…")
 }
 
 func TestUpdateMarketplaceEverywhere(t *testing.T) {
@@ -388,7 +388,7 @@ func TestUpdateMarketplaceEverywhere(t *testing.T) {
 	m.columns[1].busy = true
 
 	m, cmd := press(t, m, "U")
-	wantStatus(t, m, "updating marketplace mp in 2 profiles… 0/2")
+	wantStatus(t, m, "updating 0/2: marketplace mp in 2 profiles…")
 	m = runSteps(t, m, cmd)
 
 	var dirs []string
@@ -645,6 +645,8 @@ func TestFailedUpdateEverywhereFitsTerminal(t *testing.T) {
 	m, _ = update(t, m, tea.WindowSizeMsg{Width: 80, Height: 24})
 	m, _ = press(t, m, "down")
 	m, cmd := press(t, m, "U")
+	narrow, _ := update(t, m, tea.WindowSizeMsg{Width: 30, Height: 24})
+	wantStatus(t, narrow, "updating 0/1: alpha-lsp@examp…")
 	m = runSteps(t, m, cmd)
 	wantStatus(t, m, "1 failed: alpha-lsp@example-market in p0: no network; updated 0, 1 profile not …")
 }
