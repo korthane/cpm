@@ -225,7 +225,7 @@ func TestBulkRunIsSequentialPerProfileAndParallelAcross(t *testing.T) {
 	if m.bulk != nil {
 		t.Error("run still active after its last step")
 	}
-	wantStatus(t, m, "updated 3, 1 failed: bar@mp in p0: boom")
+	wantStatus(t, m, "1 failed: bar@mp in p0: boom; updated 3")
 	if !m.summary.isErr {
 		t.Error("summary of a failed run is not styled as an error")
 	}
@@ -249,7 +249,7 @@ func TestBulkRunReloadsOnlyChangedProfiles(t *testing.T) {
 			t.Errorf("p%d still busy", i)
 		}
 	}
-	wantStatus(t, m, "updated foo@mp in 1 profile, 2 failed: p0: boom")
+	wantStatus(t, m, "2 failed: foo@mp in p0: boom; updated 1")
 }
 
 func TestBulkStepDerivesUncertainFromTimeout(t *testing.T) {
@@ -319,7 +319,7 @@ func TestBulkSummarySurvivesPrompt(t *testing.T) {
 			wantStatus(t, m, "uninstall foo@mp from p1? y/n")
 
 			m, _ = press(t, m, answer)
-			wantStatus(t, m, "updated foo@mp in 0 profiles, 1 failed: p0: boom")
+			wantStatus(t, m, "1 failed: foo@mp in p0: boom; updated 0")
 		})
 	}
 }
@@ -583,16 +583,28 @@ func TestPackNames(t *testing.T) {
 	}
 }
 
-func TestTimedOutStepDoesNotStopTheQueue(t *testing.T) {
-	m := behindModel(t, &claudecli.FakeRunner{}, having(at("bar", "1.0.0"), at("foo", "1.0.0")))
-	m, _ = press(t, m, "A")
-	m, cmd := press(t, m, "y")
-	first := stepMsgs(t, cmd)[0]
-	first.err, first.uncertain = errors.New("timed out"), true
+// One change is enough to make the shown data old, wherever it is in the queue.
+func TestProfileReloadsWhenOnlyAnEarlierStepChangedIt(t *testing.T) {
+	for _, timeout := range []bool{false, true} {
+		t.Run(fmt.Sprintf("first step timed out=%v", timeout), func(t *testing.T) {
+			m := behindModel(t, fails("/h/p0 foo@mp"), having(at("bar", "1.0.0"), at("foo", "1.0.0")))
+			m, _ = press(t, m, "A")
+			m, cmd := press(t, m, "y")
+			first := stepMsgs(t, cmd)[0]
+			if timeout {
+				first.err, first.uncertain = errors.New("timed out"), true
+			}
 
-	_, cmd = update(t, m, first)
-	if next := stepMsgs(t, cmd); len(next) != 1 || next[0].target != "foo@mp" {
-		t.Errorf("after a timeout came %+v, want foo@mp", next)
+			m, cmd = update(t, m, first)
+			last := stepMsgs(t, cmd)
+			if len(last) != 1 || last[0].target != "foo@mp" || last[0].err == nil {
+				t.Fatalf("after the first step came %+v, want a failed foo@mp", last)
+			}
+			m, _ = update(t, m, last[0])
+			if m.columns[0].status != statusLoading {
+				t.Error("p0 is not reloading although its first step changed it")
+			}
+		})
 	}
 }
 
@@ -609,8 +621,8 @@ func TestBulkUpdateFromOlderCatalogKeepsMarker(t *testing.T) {
 	}
 }
 
-// One line must hold the plugin, the profile and the start of the CLI's own
-// reason, not the command line a real error begins with.
+// The plugin, the profile and the CLI's own reason come first: only the counts
+// may fall off the line.
 func TestFailedUpdateEverywhereFitsTerminal(t *testing.T) {
 	p := at("alpha-lsp", "1.0.0")
 	p.ID.Marketplace = "example-market"
@@ -618,10 +630,11 @@ func TestFailedUpdateEverywhereFitsTerminal(t *testing.T) {
 	runner := &claudecli.FakeRunner{Default: claudecli.FakeResponse{
 		Err: &claudecli.RunError{Args: args, Stderr: "no network", Err: exitCode(1)},
 	}}
-	m := behindModel(t, runner, having(p))
+	m := behindModel(t, runner, having(p), claudecli.PluginData{})
+	m.columns[1].status = statusError
 	m, _ = update(t, m, tea.WindowSizeMsg{Width: 80, Height: 24})
 	m, _ = press(t, m, "down")
 	m, cmd := press(t, m, "U")
 	m = runSteps(t, m, cmd)
-	wantStatus(t, m, "updated alpha-lsp@example-market in 0 profiles, 1 failed: p0: no network")
+	wantStatus(t, m, "1 failed: alpha-lsp@example-market in p0: no network; updated 0, 1 profile not …")
 }

@@ -46,5 +46,6 @@ None: the project has no specs yet.
   indicator, row window size, and a new bulk-run state.
 - `internal/model`: a pure filter for outdated plugins next to the name filter.
 - `README.md` and `CLAUDE.md`: keybindings and constraints.
-- No new dependency; no change to `internal/claudecli`, `internal/cli` or
-  `internal/config`.
+- `internal/claudecli`: `RunError.Reason`, the error without the command line,
+  for the summary of a bulk update.
+- No new dependency; no change to `internal/cli` or `internal/config`.

@@ -115,17 +115,15 @@ func (r *bulkRun) progress() string {
 }
 
 func (r *bulkRun) summary() message {
-	lead := fmt.Sprintf("updated %d", r.updated)
-	if r.target != "" {
-		lead = fmt.Sprintf("updated %s in %s", r.target, plural(r.updated, "profile"))
+	updated := fmt.Sprintf("updated %d", r.updated)
+	if r.target != "" && r.failed == 0 {
+		updated = fmt.Sprintf("updated %s in %s", r.target, plural(r.updated, "profile"))
 	}
-	parts := []string{lead}
+	text := strings.Join(append([]string{updated}, r.leftOut()...), ", ")
 	if r.failed > 0 {
-		parts = append(parts, fmt.Sprintf("%d failed", r.failed))
-	}
-	text := strings.Join(append(parts, r.leftOut()...), ", ")
-	if r.failed > 0 {
-		text += ": " + r.firstFailure
+		// First, because the line is cut at the terminal width and the reason
+		// is shown nowhere else.
+		text = fmt.Sprintf("%d failed: %s; %s", r.failed, r.firstFailure, text)
 	}
 	return message{text: text, isErr: r.failed > 0}
 }
@@ -340,12 +338,8 @@ func (m Model) finishBulkStep(msg bulkStepMsg) (tea.Model, tea.Cmd) {
 	if msg.err != nil {
 		run.failed++
 		if run.firstFailure == "" {
-			run.firstFailure = col.profile.Label + ": " + failureReason(msg.err)
-			// The summary of a single target names it already; a second time
-			// would push the error off the line.
-			if run.target == "" {
-				run.firstFailure = msg.target + " in " + run.firstFailure
-			}
+			run.firstFailure = fmt.Sprintf("%s in %s: %s",
+				msg.target, col.profile.Label, failureReason(msg.err))
 		}
 		// Only a timed-out step may have written before it failed.
 		run.reload[msg.index] = run.reload[msg.index] || msg.uncertain
@@ -376,7 +370,7 @@ func (m Model) finishBulkStep(msg bulkStepMsg) (tea.Model, tea.Cmd) {
 }
 
 // failureReason shortens a CLI error to its cause: the summary names the target
-// already and is cut at the terminal width.
+// itself and is cut at the terminal width.
 func failureReason(err error) string {
 	if runErr, ok := errors.AsType[*claudecli.RunError](err); ok {
 		return runErr.Reason()

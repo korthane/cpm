@@ -64,6 +64,13 @@ appear after the summary; results of other actions are kept.
 - Alternative: write both through `setStatus`. Less code, but a failure report
   can be lost.
 
+**The summary starts with the failure.** The status line is cut at the terminal
+width and the reason is shown nowhere else, so it comes before the counts. The
+command line that starts a CLI error is left out (`RunError.Reason`), and so is
+the exit code when the CLI gives a reason of its own.
+- Alternative: counts first. Rejected: every further count pushes the failure
+  off the line.
+
 **Column finish shares code with `actionDoneMsg`.** The reload part of that
 handler (loading state, generation bump, `refreshProfile`, MCP reload) becomes
 a helper used by both. The bulk path calls it if any step in the column

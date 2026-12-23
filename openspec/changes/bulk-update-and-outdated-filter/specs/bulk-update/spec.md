@@ -159,11 +159,16 @@ profile or in others.
 A bulk update SHALL show finished and total updates while it runs and one
 summary when it ends, with the number done and, when not zero, the numbers
 failed and skipped and the number of profiles not loaded. If an update failed,
-the summary MUST be shown as an error and include the first failure.
+the summary MUST be shown as an error and start with the number failed and the
+first failure, so that a narrow terminal cuts off only the other counts.
 
 #### Scenario: Partial failure
 - **WHEN** 4 updates succeed and 1 fails
 - **THEN** the summary reports 4 updated and 1 failed, and names the plugin, the profile and the error
+
+#### Scenario: Failure in an 80-column terminal
+- **WHEN** the update of `alpha-lsp@example-market` in profile `work` fails with the reason `no network` while another profile is not loaded, in an 80-column terminal
+- **THEN** the summary starts with `1 failed: alpha-lsp@example-market in work: no network`
 
 #### Scenario: Installs that cannot be updated
 - **WHEN** an outdated install is at project or local scope, or its profile has an action in progress

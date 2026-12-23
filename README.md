@@ -241,8 +241,8 @@ marketplace's source or when profiles disagree about it.
   does not ask, like `u`.
 - Profiles are updated in parallel, the plugins of one profile one after the
   other. A failure does not stop the rest.
-- The status line shows the progress and then a summary such as `updated 4, 1
-  failed: foo@mp in work: …`. The summary stays until you press a key, even if
+- The status line shows the progress and then a summary such as `1 failed:
+  foo@mp in work: …; updated 4`. The summary stays until you press a key, even if
   a prompt was open when the updates ended.
 - Installs at project or local scope and profiles with another action in
   progress are counted as skipped, and for `U` on a marketplace also profiles
