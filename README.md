@@ -247,8 +247,8 @@ marketplace's source or when profiles disagree about it.
 - Outdated installs at project or local scope, or in a profile with another
   action in progress, are counted as skipped, one per install. `U` on a
   marketplace counts profiles: those with another action in progress and those
-  whose marketplace list could not be read (reload with `r`). Profiles that are loading or failed to load
-  are counted as not loaded.
+  whose marketplace list could not be read (reload with `r`). Profiles that are
+  loading or failed to load are counted as not loaded.
 - An install without a version that can be compared (none reported, or a commit
   hash) is never updated by `U` or `A`. If nothing else is outdated, `U` says
   that the installed version is unknown, or that the latest version is when no

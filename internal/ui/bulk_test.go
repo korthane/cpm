@@ -660,3 +660,65 @@ func TestBulkProgressTakesPrecedenceOverChangeLink(t *testing.T) {
 	m, _ = press(t, m, "U")
 	wantStatus(t, m, "updating 0/1: foo@mp in 1 profile…")
 }
+
+// Every refusal that the run caused stops being true when it ends.
+func TestRefusalsAreDroppedWhenBulkRunEnds(t *testing.T) {
+	const busy = "p0 has an action in progress"
+	for _, tt := range []struct {
+		name string
+		keys []string
+		want string
+	}{
+		{"second bulk update", []string{"U"}, "an update is in progress"},
+		{"plugin action", []string{"d"}, busy},
+		{"marketplace action", []string{"up", "u"}, busy},
+		{"MCP action", []string{"tab", "x"}, busy},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			data := withMarketplace(having(at("foo", "1.0.0")), "mp", "a1b2c3", "2026-06-28")
+			m := behindModel(t, &claudecli.FakeRunner{}, data)
+			m, _ = update(t, m, mcpLoadedMsg{index: 0, servers: []claudecli.MCPServer{{Name: "srv", Target: "url"}}})
+			m.mcpStarted = true
+			m, _ = press(t, m, "down")
+			m, cmd := press(t, m, "U")
+
+			m = typeKeys(t, m, tt.keys...)
+			wantStatus(t, m, tt.want)
+			m = runSteps(t, m, cmd)
+			m, _ = press(t, m, "k")
+			wantStatus(t, m, "")
+		})
+	}
+}
+
+func TestUpdateAllStartsWhatThePromptCounted(t *testing.T) {
+	runner := &claudecli.FakeRunner{}
+	data := having(at("foo", "1.0.0"))
+	m := behindModel(t, runner, data, data)
+	latest := m.columns[1].latest
+	m.columns[1].status = statusLoading
+	m, _ = press(t, m, "A")
+	m, _ = update(t, m, profileLoadedMsg{index: 1, gen: m.columns[1].gen, plugins: data, latest: latest})
+
+	m, cmd := press(t, m, "y")
+	runSteps(t, m, cmd)
+	if got := updateCalls(runner); !slices.Equal(got, []string{"/h/p0 foo@mp"}) {
+		t.Errorf("updates = %v, want only the profile the prompt counted", got)
+	}
+}
+
+func TestUpdateAllCoversRowsOutsideTheScrollWindow(t *testing.T) {
+	var installed []claudecli.InstalledPlugin
+	for i := range 20 {
+		installed = append(installed, at(fmt.Sprintf("plug%02d", i), "1.0.0"))
+	}
+	runner := &claudecli.FakeRunner{}
+	m := behindModel(t, runner, having(installed...))
+	m, _ = update(t, m, tea.WindowSizeMsg{Width: 120, Height: 17})
+	m, _ = press(t, m, "A")
+	m, cmd := press(t, m, "y")
+	runSteps(t, m, cmd)
+	if got := len(updateCalls(runner)); got != 20 {
+		t.Errorf("%d updates ran, want 20", got)
+	}
+}
