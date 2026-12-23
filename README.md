@@ -172,9 +172,8 @@ drop the marketplace's installed plugins — still reach the whole marketplace,
 not just the rows on screen.
 
 `enter` closes the input but keeps the filter applied, so navigation and action
-keys operate on the visible subset. `esc` clears the filter and restores the
-full list, both from inside the input and while navigating an already-filtered
-list. While the input is focused every rune goes into it: `q` does not quit and
+keys operate on the visible subset. `esc` clears the name filter, both from
+inside the input and while navigating an already-filtered list. While the input is focused every rune goes into it: `q` does not quit and
 `e`/`d`/`u`/`U`/`A`/`x`/`i` do not fire actions, and the help line shows only the keys
 that work in that mode. Only `ctrl+c` (quit) and `tab`/`shift+tab` (which close
 the input, keep the query, and switch tabs) still act, since neither is useful

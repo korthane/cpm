@@ -492,10 +492,11 @@ func TestUpdateAllCoversFilteredRows(t *testing.T) {
 				t.Fatal("A did not wait for a confirmation")
 			}
 			m, cmd = press(t, m, "y")
-			runSteps(t, m, cmd)
+			m = runSteps(t, m, cmd)
 			if got := updateCalls(runner); !slices.Equal(got, tt.want) {
 				t.Errorf("updates = %v, want %v", got, tt.want)
 			}
+			wantStatus(t, m, fmt.Sprintf("updated %d", len(tt.want)))
 		})
 	}
 }
@@ -578,6 +579,7 @@ func TestPackNames(t *testing.T) {
 		{"narrow drops names", names, 22, []string{
 			"plugin-00, plugin-01,", "plugin-02, plugin-03,", "plugin-04, +8 more"}},
 		{"name wider than the line", names[:2], 8, []string{"+2 more"}},
+		{"later name wider than the line", []string{"foo", "a-very-long-name"}, 12, []string{"foo, +1 more"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			got := packNames(tt.names, tt.width, 3)
@@ -669,7 +671,8 @@ func TestRefusalsAreDroppedWhenBulkRunEnds(t *testing.T) {
 		keys []string
 		want string
 	}{
-		{"second bulk update", []string{"U"}, "an update is in progress"},
+		{"second U", []string{"U"}, "an update is in progress"},
+		{"A", []string{"A"}, "an update is in progress"},
 		{"plugin action", []string{"d"}, busy},
 		{"marketplace action", []string{"up", "u"}, busy},
 		{"MCP action", []string{"tab", "x"}, busy},
@@ -720,5 +723,16 @@ func TestUpdateAllCoversRowsOutsideTheScrollWindow(t *testing.T) {
 	runSteps(t, m, cmd)
 	if got := len(updateCalls(runner)); got != 20 {
 		t.Errorf("%d updates ran, want 20", got)
+	}
+}
+
+func TestBulkKeysInEmptyTable(t *testing.T) {
+	m := modelWithCells(t, &claudecli.FakeRunner{}, claudecli.PluginData{})
+	for key, want := range map[string]string{"U": "", "A": "no outdated plugins to update"} {
+		got, cmd := press(t, m, key)
+		if cmd != nil || got.pending != nil {
+			t.Errorf("%s acted on an empty table", key)
+		}
+		wantStatus(t, got, want)
 	}
 }

@@ -418,7 +418,7 @@ func wrapItems(items []string, width, rows int) ([]string, bool) {
 			*last = joined
 			continue
 		}
-		if *last == "" || lipgloss.Width(item) > width || len(lines) == rows {
+		if lipgloss.Width(item) > width || len(lines) == rows {
 			return nil, false
 		}
 		lines = append(lines, item)
