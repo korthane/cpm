@@ -111,7 +111,8 @@ number of plugins, profiles and updates. Any other key cancels, except
 The prompt SHALL list the plugin names below the question, at most 10, in table
 order, using only the rows the help lines occupy so the table does not move.
 Names that do not fit or exceed 10 MUST be counted as `+N more`. Plugins that
-share a name MUST be shown with their marketplace.
+share a name with another plugin the filters keep MUST be shown with their
+marketplace.
 
 #### Scenario: More than ten plugins
 - **WHEN** 13 plugins would be updated and the terminal is wide enough for 10 names
@@ -124,6 +125,10 @@ share a name MUST be shown with their marketplace.
 #### Scenario: Same name in two marketplaces
 - **WHEN** two listed plugins have the same name in different marketplaces
 - **THEN** both are listed as `name@marketplace`
+
+#### Scenario: Same name outside the plan
+- **WHEN** a listed plugin has the same name as a visible plugin of another marketplace that `A` does not update
+- **THEN** it is listed as `name@marketplace`
 
 ### Requirement: One write at a time per profile
 Bulk updates SHALL run in parallel across profiles and sequentially within one

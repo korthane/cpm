@@ -353,14 +353,16 @@ func TestOtherResultWaitsBehindBulkSummary(t *testing.T) {
 		m, _ = press(t, m, "j")
 		wantStatus(t, m, text)
 	})
-	t.Run("tab from the filter input", func(t *testing.T) {
-		m, _ := press(t, start(t), "/")
-		// The key that opened the input dismissed the first summary.
-		m.summary = message{text: "updated 1"}
-		m, _ = update(t, m, failure)
-		m, _ = press(t, m, "tab")
-		wantStatus(t, m, text)
-	})
+	for _, key := range []string{"tab", "o", "enter"} {
+		t.Run(key+" in the filter input", func(t *testing.T) {
+			m, _ := press(t, start(t), "/")
+			// The key that opened the input dismissed the first summary.
+			m.summary = message{text: "updated 1"}
+			m, _ = update(t, m, failure)
+			m, _ = press(t, m, key)
+			wantStatus(t, m, text)
+		})
+	}
 }
 
 func TestBulkProgressNeverReplacesMessage(t *testing.T) {
@@ -547,6 +549,14 @@ func TestUpdateAllPromptDisambiguatesNames(t *testing.T) {
 	m, _ = press(t, m, "A")
 	if view := m.View(); !strings.Contains(view, "bar, foo@mp, foo@zz") {
 		t.Errorf("prompt does not tell the two foo plugins apart:\n%s", view)
+	}
+
+	// The second foo is in the table but not in the plan.
+	other.Scope = "project"
+	m = behindModel(t, &claudecli.FakeRunner{}, having(at("foo", "1.0.0"), at("bar", "1.0.0"), other))
+	m, _ = press(t, m, "A")
+	if view := m.View(); !strings.Contains(view, "bar, foo@mp") {
+		t.Errorf("prompt does not say which foo it updates:\n%s", view)
 	}
 }
 

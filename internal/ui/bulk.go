@@ -28,9 +28,10 @@ type bulkStep struct {
 type bulkStepMsg actionDoneMsg
 
 // bulkPlan is what a bulk key would do: one queue of steps per column, and
-// what it leaves out. skipped counts known installs (or marketplaces) cpm must
-// not touch; notLoaded and unknownMarkets count profiles about which too
-// little is known to call anything up to date.
+// what it leaves out. skipped counts installs or marketplaces cpm must not
+// touch, in a marketplace plan also profiles whose marketplace list is unknown.
+// notLoaded and, in a plugin plan, unknownMarkets count profiles about which
+// too little is known to call anything up to date.
 type bulkPlan struct {
 	queues         [][]bulkStep
 	skipped        int
@@ -281,7 +282,7 @@ func (m Model) confirmUpdateAll() (tea.Model, tea.Cmd) {
 }
 
 // pluginNames lists the planned plugins in the order of rows, by bare name
-// unless two of them share it.
+// unless two rows share it.
 func (p bulkPlan) pluginNames(rows []model.PluginRow) []string {
 	planned := map[claudecli.PluginID]bool{}
 	for _, q := range p.queues {
@@ -290,8 +291,8 @@ func (p bulkPlan) pluginNames(rows []model.PluginRow) []string {
 		}
 	}
 	sameName := map[string]int{}
-	for id := range planned {
-		sameName[id.Name]++
+	for _, row := range rows {
+		sameName[row.ID.Name]++
 	}
 	names := make([]string, 0, len(planned))
 	for _, row := range rows {
