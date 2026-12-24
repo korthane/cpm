@@ -342,7 +342,8 @@ behavior.
   beyond half the column. Marketplace rows have no version, so they run across
   both parts and must not widen the names. Widths come from all rows of the
   view, and `tableColumn.minWidth` carries the off-screen ones. `(stale)` moves
-  to the blank header line above `latest` when tight, and never takes width.
+  to the blank header line above `latest` when tight, and never takes width
+  from names or versions (inline it can still widen the pinned column).
   `render` also caps profile columns at the space left, else Bubble Tea cuts
   the end of the line — the version again.
 - `rowWindow` (`internal/ui/app.go`) sizes the scroll window as

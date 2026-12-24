@@ -1109,16 +1109,22 @@ func TestRefreshSucceedsWhenChildHoldsOutput(t *testing.T) {
 
 // Output that a child still holds can end in the middle of a line.
 func TestListsFailWhenChildHoldsOutput(t *testing.T) {
-	f := &FakeRunner{Default: FakeResponse{
-		Stdout: []byte("one: /bin/foo - ok\ntwo: /bi"), Err: &RunError{Err: exec.ErrWaitDelay},
+	// The JSON is complete, so only the runner's error can fail those lists.
+	held := func(out string) FakeResponse {
+		return FakeResponse{Stdout: []byte(out), Err: &RunError{Err: exec.ErrWaitDelay}}
+	}
+	f := &FakeRunner{Responses: map[string]FakeResponse{
+		"mcp list":                       held("one: /bin/foo - ok\ntwo: /bi"),
+		"plugin marketplace list --json": held(`[]`),
+		"plugin list --available --json": held(`{"installed": [], "available": []}`),
 	}}
-	if servers, err := LoadMCP(t.Context(), f, ""); err == nil || servers != nil {
+	if servers, err := LoadMCP(t.Context(), f, ""); !errors.Is(err, exec.ErrWaitDelay) || servers != nil {
 		t.Errorf("LoadMCP = %v, %v; want only an error", servers, err)
 	}
-	if _, err := ListMarketplaces(t.Context(), f, ""); err == nil {
-		t.Error("ListMarketplaces accepted output that may be incomplete")
+	if _, err := ListMarketplaces(t.Context(), f, ""); !errors.Is(err, exec.ErrWaitDelay) {
+		t.Errorf("ListMarketplaces = %v, want the held output error", err)
 	}
-	if _, _, err := LoadPluginsCached(t.Context(), f, ""); err == nil {
-		t.Error("LoadPluginsCached accepted output that may be incomplete")
+	if _, _, err := LoadPluginsCached(t.Context(), f, ""); !errors.Is(err, exec.ErrWaitDelay) {
+		t.Errorf("LoadPluginsCached = %v, want the held output error", err)
 	}
 }
