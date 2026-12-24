@@ -23,7 +23,7 @@ Three old defects make cpm show wrong or missing information. In an 80-column te
 
 ### Modified Capabilities
 
-None.
+- `outdated-filter`: the count of hidden plugins on a marketplace row gets an exception for terminals that are too narrow to show it.
 
 ## Impact
 

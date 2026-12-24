@@ -18,7 +18,7 @@
 ## 3. Width of the latest column
 
 - [ ] 3.1 Divide the pinned column between names and versions, let marketplace rows run across the `latest` column, and keep their count when they are cut; verify at 80 columns with tests for the hidden, folded, long-name, long-version and long-marketplace scenarios that fail on the old code
-- [ ] 3.2 Keep the width of the name column independent of the scroll position; verify that its width and the position of `latest` in it do not change when the widest marketplace row or the widest version scrolls away
+- [ ] 3.2 Keep the width of the name column independent of the scroll position; verify that its width and the position of `latest` in it do not change when the widest marketplace row, the widest version or the widest plugin name scrolls away
 - [ ] 3.3 Show `(stale)` above `latest` when the inline form does not fit; verify both forms, and that the same tight rows are cut identically with and without the mark
 - [ ] 3.4 Limit profile columns to the space beside the name column in `internal/ui/table.go`; verify on both tabs with a long profile path at 40, 60 and 80 columns that no table line is wider than the terminal, and at 60 columns that the path is cut while `latest`, a short version and the server name `plugin:playwright:playwright` are shown in full; the width check fails on the old code at 60 on both tabs
 - [ ] 3.5 Update README.md and CLAUDE.md for the cut rules and the stale mark; verify that the texts match the spec

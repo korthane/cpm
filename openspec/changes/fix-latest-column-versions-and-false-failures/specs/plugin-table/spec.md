@@ -62,8 +62,12 @@ When a catalog refresh failed, the header SHALL read `latest (stale)` if that fi
 - **THEN** the header shows `latest`, `(stale)` is on the line above it, and the name and the version are shown as they are without the stale mark
 
 #### Scenario: Stale mark beside a long version
-- **WHEN** a catalog refresh failed and a latest version is at least as wide as `latest (stale)`
+- **WHEN** a catalog refresh failed, the terminal is 80 columns wide and a latest version is at least as wide as `latest (stale)`
 - **THEN** the header reads `latest (stale)`
+
+#### Scenario: Stale mark beside a cut version
+- **WHEN** a catalog refresh failed, the terminal is 40 columns wide, and the only plugin has a 10-character name and the latest version 1.4.0-beta.2+20261223
+- **THEN** the header shows `latest`, and `(stale)` is on the line above it
 
 ### Requirement: Scrolling does not resize the name column
 The width of the name column and the place of `latest` inside it SHALL depend on all rows of the current view, not only on the rows that are on the screen.
@@ -74,6 +78,10 @@ The width of the name column and the place of `latest` inside it SHALL depend on
 
 #### Scenario: Widest version scrolls away
 - **WHEN** the terminal is 80 columns wide, all names are short, and the user scrolls until the only long version, 1.4.0-beta.2+20261223, is no longer on the screen
+- **THEN** `latest` keeps its place in the name column
+
+#### Scenario: Longest name scrolls away
+- **WHEN** the terminal is 80 columns wide and the user scrolls until the only 30-character plugin name is no longer on the screen
 - **THEN** `latest` keeps its place in the name column
 
 ### Requirement: A wide profile column does not push out the name column
