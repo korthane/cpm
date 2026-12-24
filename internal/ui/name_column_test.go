@@ -174,6 +174,10 @@ func TestStaleMarkTakesNoSpace(t *testing.T) {
 		want  []string
 	}{
 		{"inline", 80, row{"mp", "nn", "1.2.3"}, []string{"marketplace / plugin  latest (stale)"}},
+		{"inline, exact fit", 72, row{"mp", "nn", "1.2.3"}, []string{"marketplace / plugin  latest (stale)"}},
+		{"above, one cell short", 70, row{"mp", "nn", "1.2.3"}, []string{
+			indent(22) + "(stale)", "marketplace / plugin  latest",
+		}},
 		{"above", 80, row{"mp", name30, "1.2.3"}, []string{
 			indent(33) + "(stale)", "marketplace / plugin" + indent(14) + "latest",
 		}},
@@ -193,6 +197,16 @@ func TestStaleMarkTakesNoSpace(t *testing.T) {
 				t.Errorf("the stale mark changed the row, fresh %q:\n%s", fresh, stale.View())
 			}
 		})
+	}
+}
+
+// A terminal can be this narrow while the user resizes it.
+func TestTinyTerminalDoesNotPanic(t *testing.T) {
+	for width := range 40 {
+		m := nameColumnModel(t, width, true, row{official, "gopls-lsp", longVersion})
+		_ = m.View()
+		m, _ = press(t, m, "enter")
+		_ = m.View()
 	}
 }
 
