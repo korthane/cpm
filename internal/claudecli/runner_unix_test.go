@@ -128,7 +128,9 @@ func TestRunForEffectWhenLimitPassesAfterExit(t *testing.T) {
 			letGo := func() { _ = os.WriteFile(release, nil, 0o600) }
 			t.Cleanup(letGo)
 			r := &realRunner{
-				binary: writeScript(t, "#!/bin/sh\n(until [ -e '"+release+"' ]; do sleep 0.02; done) &\n"+
+				// The directory check ends the child when the test's cleanup
+				// removes release before the child has seen it.
+				binary: writeScript(t, "#!/bin/sh\n(while [ -d '"+dir+"' ] && [ ! -e '"+release+"' ]; do sleep 0.02; done) &\n"+
 					"echo $$ > '"+pidFile+".new'\nmv '"+pidFile+".new' '"+pidFile+"'\nexit 0\n"),
 				waitDelay: time.Second,
 			}
