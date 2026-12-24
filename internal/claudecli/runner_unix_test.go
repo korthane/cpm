@@ -5,6 +5,7 @@ package claudecli
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -123,41 +124,42 @@ func TestRunForEffectWithChildHoldingOutput(t *testing.T) {
 func TestRunForEffectWhenLimitPassesAfterExit(t *testing.T) {
 	for _, closes := range []bool{false, true} {
 		t.Run("child closes output: "+strconv.FormatBool(closes), func(t *testing.T) {
-			dir := t.TempDir()
-			pidFile, release := filepath.Join(dir, "pid"), filepath.Join(dir, "release")
-			letGo := func() { _ = os.WriteFile(release, nil, 0o600) }
-			t.Cleanup(letGo)
+			pidFile := filepath.Join(t.TempDir(), "pids")
 			r := &realRunner{
-				// The directory check ends the child when the test's cleanup
-				// removes release before the child has seen it.
-				binary: writeScript(t, "#!/bin/sh\n(while [ -d '"+dir+"' ] && [ ! -e '"+release+"' ]; do sleep 0.02; done) &\n"+
-					"echo $$ > '"+pidFile+".new'\nmv '"+pidFile+".new' '"+pidFile+"'\nexit 0\n"),
+				binary: writeScript(t, "#!/bin/sh\nsleep 30 &\n"+
+					"echo $$ $! > '"+pidFile+".new'\nmv '"+pidFile+".new' '"+pidFile+"'\nexit 0\n"),
 				waitDelay: time.Second,
 			}
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
+			var parent, child int
+			done := make(chan struct{})
 			go func() {
+				defer close(done)
 				for ctx.Err() == nil {
 					time.Sleep(5 * time.Millisecond)
-					raw, err := os.ReadFile(pidFile)
-					if err != nil {
-						continue
-					}
-					pid, err := strconv.Atoi(strings.TrimSpace(string(raw)))
-					if err != nil || syscall.Kill(pid, 0) == nil {
+					raw, _ := os.ReadFile(pidFile)
+					if _, err := fmt.Sscan(string(raw), &parent, &child); err != nil ||
+						syscall.Kill(parent, 0) == nil {
 						continue
 					}
 					// The process is reaped; let os/exec see that before the limit.
 					time.Sleep(50 * time.Millisecond)
 					cancel()
 					if closes {
-						letGo()
+						_ = syscall.Kill(child, syscall.SIGKILL)
 					}
 				}
 			}()
 
 			err := RunForEffect(ctx, r, "", "x")
-			if ctx.Err() == nil {
+			limitPassed := ctx.Err() != nil
+			cancel()
+			<-done
+			if !closes && child != 0 {
+				_ = syscall.Kill(child, syscall.SIGKILL)
+			}
+			if !limitPassed {
 				t.Fatal("the command ended before the limit passed")
 			}
 			if closes && err != nil {
