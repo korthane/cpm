@@ -51,7 +51,7 @@ When a marketplace row does not fit, the table SHALL cut the marketplace name an
 - **THEN** the row shows the start of the name, `…`, and `(3 plugins)`
 
 ### Requirement: The stale mark does not take space from names
-When a catalog refresh failed, the header SHALL read `latest (stale)` if that fits without cutting more of the names. Otherwise `(stale)` SHALL be shown on the line above `latest`. The stale mark SHALL NOT change how names and versions are cut or where the versions start.
+When a catalog refresh failed, the header SHALL read `latest (stale)` if that fits without cutting more of the names. Otherwise `(stale)` SHALL be shown on the line above `latest`. The stale mark SHALL NOT change how names and versions are cut or where the versions start in the name column.
 
 #### Scenario: Wide enough
 - **WHEN** a catalog refresh failed and the names leave space for `latest (stale)`

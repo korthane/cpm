@@ -41,10 +41,10 @@ A change SHALL be reported as failed when `claude` ended with an error, also whe
 - **THEN** the load continues with the cached catalog, which is marked as stale
 
 ### Requirement: An expired time limit stays uncertain
-A change SHALL NOT count as done when its time limit expired before `claude` ended, or when the limit has expired by the time cpm gives up on output that stayed open. Output that closed by itself before that is no such case. For a change that the user started in the TUI, cpm reports a failure and reloads the profile, because the profile can be changed.
+A change SHALL NOT count as done when cpm stopped `claude` because the time limit expired, or when the limit has expired by the time cpm gives up on output that stayed open. Output that closed by itself before that is no such case. For a change that the user started in the TUI, cpm reports a failure and reloads the profile, because the profile can be changed.
 
 #### Scenario: Refresh during a load
-- **WHEN** the time limit of the marketplace refresh expires during a load before `claude` ended
+- **WHEN** the time limit of the marketplace refresh expires during a load and cpm stops `claude`
 - **THEN** the load continues with the cached catalog, which is marked as stale
 
 #### Scenario: Time limit expires while the output is open
