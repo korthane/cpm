@@ -91,6 +91,19 @@ func oneLine(s string) string {
 
 func (e *RunError) Unwrap() error { return e.Err }
 
+// RunForEffect runs a command whose output nobody reads. claude can end
+// successfully while a child it started holds the output open, which Run
+// reports as exec.ErrWaitDelay because the output may be incomplete. Here that
+// is a success, unless ctx has ended too. Never use it for output to parse.
+func RunForEffect(ctx context.Context, r Runner, profileDir string,
+	args ...string) error {
+	_, err := r.Run(ctx, profileDir, args...)
+	if errors.Is(err, exec.ErrWaitDelay) && ctx.Err() == nil {
+		return nil
+	}
+	return err
+}
+
 // realRunner runs the real `claude` binary via os/exec.
 type realRunner struct {
 	// binary is the executable to run; defaults to "claude".

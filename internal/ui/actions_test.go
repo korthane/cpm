@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os/exec"
 	"slices"
 	"strings"
 	"testing"
@@ -1048,4 +1049,88 @@ func TestRowSelectionMovesAndClamps(t *testing.T) {
 	if len(calls) != 1 || !slices.Equal(calls[0].Args, []string{"plugin", "disable", "--scope", "user", "foo@mp"}) {
 		t.Errorf("disable did not target selected row foo@mp: %v", runner.Calls)
 	}
+}
+
+// heldOutputRunner acts like a claude that ended successfully while its child
+// holds the output. With late set it answers only after the time limit; with
+// closed set the child closed the output by itself, so there is no error.
+type heldOutputRunner struct{ late, closed bool }
+
+func (r heldOutputRunner) Run(ctx context.Context, _ string, args ...string) ([]byte, error) {
+	if r.late {
+		<-ctx.Done()
+	}
+	if r.closed {
+		return nil, nil
+	}
+	return nil, &claudecli.RunError{Args: args, Err: exec.ErrWaitDelay}
+}
+
+// changeResults runs every kind of change and returns its error and
+// uncertain flag.
+func changeResults(r claudecli.Runner) map[string]struct {
+	err       error
+	uncertain bool
+} {
+	type result = struct {
+		err       error
+		uncertain bool
+	}
+	plugin := runPluginAction(r, 0, "/h/p0", fooID, "update")().(actionDoneMsg)
+	market := runMarketplaceAction(r, 0, "/h/p0", "update", "mp", "")().(actionDoneMsg)
+	add := runMarketplaceAddFor(r, 0, "/h/p0", "mp", "owner/mp", fooID)().(marketplaceAddedMsg)
+	mcp := runMCPRemove(r, 0, "/h/p0", "exa")().(mcpActionDoneMsg)
+	return map[string]result{
+		"plugin":       {plugin.err, plugin.uncertain},
+		"marketplace":  {market.err, market.uncertain},
+		"implicit add": {add.err, add.uncertain},
+		"mcp":          {mcp.err, mcp.uncertain},
+	}
+}
+
+func TestChangeSucceedsWhenChildHoldsOutput(t *testing.T) {
+	old := cmdTimeout
+	t.Cleanup(func() { cmdTimeout = old })
+
+	for name, r := range changeResults(heldOutputRunner{}) {
+		if r.err != nil || r.uncertain {
+			t.Errorf("%s with held output = %+v, want success", name, r)
+		}
+	}
+	cmdTimeout = time.Millisecond
+	for name, r := range changeResults(heldOutputRunner{late: true}) {
+		if r.err == nil || !r.uncertain {
+			t.Errorf("%s past the time limit = %+v, want uncertain", name, r)
+		}
+	}
+	for name, r := range changeResults(heldOutputRunner{late: true, closed: true}) {
+		if r.err != nil || r.uncertain {
+			t.Errorf("%s complete just past the limit = %+v, want success", name, r)
+		}
+	}
+}
+
+func TestHeldOutputDoesNotStopFollowingSteps(t *testing.T) {
+	held := &claudecli.FakeRunner{Default: claudecli.FakeResponse{
+		Err: &claudecli.RunError{Err: exec.ErrWaitDelay}}}
+
+	m := modelWithCells(t, held, claudecli.PluginData{})
+	added := runMarketplaceAddFor(held, 0, "/h/p0", "mp", "owner/mp", fooID)()
+	m, install := update(t, m, added)
+	if install == nil {
+		t.Fatal("no install after the marketplace add")
+	}
+	m, reload := update(t, m, install())
+	if len(pluginCalls(held, "install")) != 1 || reload == nil {
+		t.Errorf("install calls = %v, reload = %v", held.Calls, reload != nil)
+	}
+	if view := m.View(); strings.Contains(view, "failed") {
+		t.Errorf("held output reported as a failure:\n%s", view)
+	}
+
+	m = behindModel(t, held, having(at("bar", "1.0.0"), at("foo", "1.0.0")))
+	m, _ = press(t, m, "A")
+	m, cmd := press(t, m, "y")
+	m = runSteps(t, m, cmd)
+	wantStatus(t, m, "updated 2")
 }

@@ -649,3 +649,94 @@ func TestChangelogSource(t *testing.T) {
 		})
 	}
 }
+
+func TestCompareVersionsOrder(t *testing.T) {
+	t.Parallel()
+	// Each version is older than every later one of its chain.
+	chains := [][]string{
+		{"0.9.0", "1.0.0-alpha", "1.0.0-alpha.1", "1.0.0-alpha.beta", "1.0.0-beta",
+			"1.0.0-beta.2", "1.0.0-beta.11", "1.0.0-rc.1", "1.0.0"},
+		{"1.0.0-9", "1.0.0-10", "1.0.0-1a"},
+		{"1.0.0-rc.9", "1.0.0-rc.10", "1.0.0-rc.10a", "1.0.0-rc.2a"},
+		{"1.0.0-rc10", "1.0.0-rc9"},
+		{"1.0.0-beta", "1.0.0-beta.0"},
+		{"1.0.0-pre-x.9", "1.0.0-pre-x.10"},
+		{"1.0.0-9+build.7", "1.0.0-10"},
+		{"1.0.0-99999999999999999999", "1.0.0-100000000000000000000"},
+		{"1.0.0rc1", "1.0.0rc2", "1.0.0"},
+		{"1.0.2rc1", "1.0.9", "1.0.10000000000000000000"},
+		{"1.0.0+9", "1.0.1+1"},
+		{"1.2.03", "1.2.4"},
+		{"1.2.3.4", "1.2.3.10"},
+	}
+	for _, chain := range chains {
+		for i, older := range chain {
+			for _, newer := range chain[i+1:] {
+				if !IsOutdated(older, newer) || IsOutdated(newer, older) {
+					t.Errorf("want %s older than %s", older, newer)
+				}
+			}
+		}
+	}
+
+	equal := [][2]string{
+		{"1.0.0+build.7", "1.0.0"},
+		{"1.0.0+build-7", "1.0.0"},
+		{"1.0.0+1", "1.0.0+2"},
+		{"1.0.0-9+build.7", "1.0.0-9"},
+		{"1.0-rc1", "v1.0.0-rc1"},
+		{"1.0.0-rc.01", "1.0.0-rc.1"},
+		{"1.2", "v1.2.0"},
+		{"1.2.03", "1.2.3"},
+	}
+	for _, p := range equal {
+		if a, b := compareVersions(p[0], p[1]), compareVersions(p[1], p[0]); a != 0 || b != 0 {
+			t.Errorf("%s and %s compare as %d and %d, want equal", p[0], p[1], a, b)
+		}
+	}
+}
+
+func TestLatestVersionDoesNotDependOnProfileOrder(t *testing.T) {
+	t.Parallel()
+	p := id("p", "m")
+	a, b, c := "1.0.9", "1.0.10000000000000000000", "1.0.2rc1"
+	for _, order := range [][]string{{a, b, c}, {a, c, b}, {b, a, c}, {b, c, a}, {c, a, b}, {c, b, a}} {
+		var perProfile []claudecli.LatestVersions
+		for _, v := range order {
+			perProfile = append(perProfile, claudecli.LatestVersions{
+				Versions: map[claudecli.PluginID]string{p: v}})
+		}
+		if got, _ := MergeLatestVersions(perProfile); got[p] != b {
+			t.Errorf("latest of %v = %s, want %s", order, got[p], b)
+		}
+	}
+}
+
+// Builds of one version are equal, so the first spelling is shown and the
+// source ranking decides alone.
+func TestLatestBuildsOfOneVersion(t *testing.T) {
+	t.Parallel()
+	p := id("p", "m")
+	linkable := claudecli.LatestVersions{
+		Versions: map[claudecli.PluginID]string{p: "1.0.0+1"},
+		Sources: map[claudecli.PluginID]claudecli.PluginSource{
+			p: {RepoURL: "https://github.com/o/r", Commit: "abcdef1"}},
+	}
+	cloned := claudecli.LatestVersions{
+		Versions: map[claudecli.PluginID]string{p: "1.0.0+2"},
+		Sources: map[claudecli.PluginID]claudecli.PluginSource{
+			p: {CloneDir: "/clone", Path: "p"}},
+	}
+	for _, perProfile := range [][]claudecli.LatestVersions{{linkable, cloned}, {cloned, linkable}} {
+		merged, _ := MergeLatestVersions(perProfile)
+		if want := perProfile[0].Versions[p]; merged[p] != want {
+			t.Errorf("latest = %s, want the first spelling %s", merged[p], want)
+		}
+		if src, ok := LatestSource(perProfile, p, merged[p]); !ok || src != linkable.Sources[p] {
+			t.Errorf("link source = %+v, %v", src, ok)
+		}
+		if src, ok := ChangelogSource(perProfile, p, merged[p]); !ok || src != cloned.Sources[p] {
+			t.Errorf("changelog source = %+v, %v", src, ok)
+		}
+	}
+}

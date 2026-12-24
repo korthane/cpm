@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -1086,5 +1087,38 @@ func TestLoadPluginsCachedSourceReadsPluginChangelog(t *testing.T) {
 	}
 	if file != "plugins/widget/CHANGELOG.md" || text != "## 1.4.0\n- new\n" {
 		t.Errorf("got (%q, %q), want the plugin's own changelog", text, file)
+	}
+}
+
+func TestRefreshSucceedsWhenChildHoldsOutput(t *testing.T) {
+	held := &RunError{Err: exec.ErrWaitDelay}
+	f := &FakeRunner{Responses: map[string]FakeResponse{
+		"plugin marketplace update": {Err: held},
+	}, Default: FakeResponse{Stdout: []byte(`{}`)}}
+	_, lv, err := LoadPluginsFresh(t.Context(), f, "")
+	if err != nil || lv.Stale {
+		t.Errorf("load = stale %v, err %v; want fresh", lv.Stale, err)
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := RefreshMarketplaces(ctx, f, ""); !errors.Is(err, exec.ErrWaitDelay) {
+		t.Errorf("refresh after the time limit = %v, want the error", err)
+	}
+}
+
+// Output that a child still holds can end in the middle of a line.
+func TestListsFailWhenChildHoldsOutput(t *testing.T) {
+	f := &FakeRunner{Default: FakeResponse{
+		Stdout: []byte("one: /bin/foo - ok\ntwo: /bi"), Err: &RunError{Err: exec.ErrWaitDelay},
+	}}
+	if servers, err := LoadMCP(t.Context(), f, ""); err == nil || servers != nil {
+		t.Errorf("LoadMCP = %v, %v; want only an error", servers, err)
+	}
+	if _, err := ListMarketplaces(t.Context(), f, ""); err == nil {
+		t.Error("ListMarketplaces accepted output that may be incomplete")
+	}
+	if _, _, err := LoadPluginsCached(t.Context(), f, ""); err == nil {
+		t.Error("LoadPluginsCached accepted output that may be incomplete")
 	}
 }

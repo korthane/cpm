@@ -80,3 +80,41 @@ func TestSetProcessGroupCancelMapsESRCHToProcessDone(t *testing.T) {
 		t.Fatalf("Cancel() after natural exit = %v, want os.ErrProcessDone", err)
 	}
 }
+
+// childPID returns the pid a stub wrote and kills that process at the end.
+func childPID(t *testing.T, file string) int {
+	t.Helper()
+	raw, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatalf("read child pid: %v", err)
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(raw)))
+	if err != nil {
+		t.Fatalf("parse child pid %q: %v", raw, err)
+	}
+	t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) })
+	return pid
+}
+
+func TestRunForEffectWithChildHoldingOutput(t *testing.T) {
+	pidFile := filepath.Join(t.TempDir(), "pid")
+	stub := func(end string) Runner {
+		return &realRunner{
+			binary:    writeScript(t, "#!/bin/sh\nsleep 30 &\necho $! > "+pidFile+"\n"+end+"\n"),
+			waitDelay: 100 * time.Millisecond,
+		}
+	}
+
+	if err := RunForEffect(t.Context(), stub("exit 0"), "", "x"); err != nil {
+		t.Errorf("completed command = %v, want success", err)
+	}
+	if err := syscall.Kill(childPID(t, pidFile), 0); err != nil {
+		t.Errorf("the child was stopped: %v", err)
+	}
+
+	err := RunForEffect(t.Context(), stub("echo offline >&2; exit 1"), "", "x")
+	childPID(t, pidFile)
+	if err == nil || !strings.Contains(err.Error(), "offline") {
+		t.Errorf("failed command = %v, want its message", err)
+	}
+}

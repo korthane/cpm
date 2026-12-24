@@ -21,6 +21,9 @@ type tableCell struct {
 type tableColumn struct {
 	header []tableCell
 	cells  []tableCell
+	// minWidth reserves space for rows outside the scroll window, so the
+	// column does not change its width while scrolling.
+	minWidth int
 }
 
 // comparisonTable renders scrollable profile columns plus a pinned identity
@@ -46,24 +49,31 @@ const (
 	gutterWidth = 2
 )
 
+func terminalWidth(width int) int {
+	if width <= 0 {
+		return defaultWidth
+	}
+	return width
+}
+
+// pinnedWidthLimit caps the pinned column at half the screen, so at least one
+// profile column fits beside it.
+func pinnedWidthLimit(width int) int { return terminalWidth(width) / 2 }
+
 func (t comparisonTable) render() string {
 	if len(t.profiles) == 0 {
 		return ""
 	}
-	width := t.width
-	if width <= 0 {
-		width = defaultWidth
-	}
-
-	// The pinned column takes what it needs, capped at half the screen so at
-	// least one profile column always fits beside it.
-	pinnedW := min(columnWidth(t.pinned, 1), width/2)
+	width := terminalWidth(t.width)
+	pinnedW := min(columnWidth(t.pinned, 1), pinnedWidthLimit(t.width))
+	avail := width - pinnedW - lipgloss.Width(pinnedSeparator) - 2*gutterWidth
 	widths := make([]int, len(t.profiles))
 	for i, col := range t.profiles {
-		widths[i] = min(columnWidth(col, minProfileColWidth), maxProfileColWidth)
+		// The first visible column is drawn even when it does not fit, so none
+		// may be wider than the space: the terminal would cut the pinned column.
+		widths[i] = min(columnWidth(col, minProfileColWidth), maxProfileColWidth, max(1, avail))
 	}
 
-	avail := width - pinnedW - lipgloss.Width(pinnedSeparator) - 2*gutterWidth
 	sel := min(max(t.sel, 0), len(t.profiles)-1)
 	// Scroll to the leftmost window that still shows the selected column;
 	// start == sel always contains it, so the loop terminates.
@@ -144,7 +154,7 @@ func (t comparisonTable) writeLine(b *strings.Builder, visible, widths []int, us
 }
 
 func columnWidth(c tableColumn, minW int) int {
-	w := minW
+	w := max(minW, c.minWidth)
 	for _, cell := range c.header {
 		w = max(w, lipgloss.Width(cell.text))
 	}

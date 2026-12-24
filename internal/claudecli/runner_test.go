@@ -329,3 +329,16 @@ func TestRealRunnerTimeoutSurvivesPipeHoldingGrandchild(t *testing.T) {
 		t.Fatalf("run took %v, the orphaned pipe holder blocked Wait", elapsed)
 	}
 }
+
+func TestRunForEffectAfterTimeLimit(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	held := &FakeRunner{Default: FakeResponse{Err: &RunError{Err: exec.ErrWaitDelay}}}
+	if err := RunForEffect(ctx, held, "", "x"); !errors.Is(err, exec.ErrWaitDelay) {
+		t.Errorf("held output after the limit = %v, want the error", err)
+	}
+	// claude and its output were complete, the limit passed a moment later.
+	if err := RunForEffect(ctx, &FakeRunner{}, "", "x"); err != nil {
+		t.Errorf("complete run after the limit = %v, want success", err)
+	}
+}

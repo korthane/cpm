@@ -12,7 +12,7 @@ const (
 )
 
 var headingVersion = regexp.MustCompile(
-	`^v?[0-9]+(\.[0-9]+)+(-[0-9A-Za-z][0-9A-Za-z.-]*)?$`)
+	`^v?[0-9]+(\.[0-9]+)+(-[0-9A-Za-z][0-9A-Za-z.-]*)?(\+[0-9A-Za-z.-]+)?$`)
 
 // versionHeading is a recognized changelog section heading: plain
 // (`## 1.2.0`) when scope is empty, else scoped (`## <scope> 1.2.0`).

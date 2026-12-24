@@ -159,7 +159,7 @@ behavior.
   same repo — a fork in another profile or a plugin moved between in-clone
   and remote yields a compare link GitHub cannot resolve.
 - `ChangelogExcerpt` headings: ATX `#`–`###` (≤3 spaces indent, then a
-  space) whose first word is a version (*plain*) or a name then a version
+  space) whose first word is a version (build metadata allowed; *plain*) or a name then a version
   (*scoped*; the name is cut at `@`, and `version`/`release`/`v` count as
   plain); `[1.2.0]` / `[1.2.0](link)` are unwrapped. `Unreleased` in the
   version slot is a boundary only: never collected, never makes the file
@@ -208,6 +208,13 @@ behavior.
   command in its own process group and SIGKILLs the group on cancel
   (`runner_unix.go`; `runner_other.go` is a no-op), with `WaitDelay` as the
   pipe-closing backstop.
+- `exec.ErrWaitDelay` means claude exited 0 while a child still holds the
+  output, so the output may end mid-line. Changes discard their output and go
+  through `claudecli.RunForEffect`, which counts this as success while the
+  context is alive. Readers call `Runner.Run`, and the lists fail on it (`mcp
+  list` would otherwise parse a cut target); `auth status` still accepts output
+  that parses as a whole JSON object. The child is not killed: it may be legitimate
+  background work.
 - Only one writer per config dir at a time: a fresh profile load runs
   `plugin marketplace update` (a write), so action keys are busy-gated, reload
   skips busy/loading columns, and MCP remove is blocked during a plugin load.
@@ -329,6 +336,15 @@ behavior.
   filter is never silent. The key that clears it is advertised in the help line
   (`/: filter (esc: clear)`, only while a query is applied), not in the indicator:
   users look for keys where every other key hint already lives.
+- `pinnedGroupColumn` divides the pinned column (at most `pinnedWidthLimit`,
+  half the screen) itself, because `render` can only cut a line at its end,
+  which would drop the version. Names are cut first; the version gives way only
+  beyond half the column. Marketplace rows have no version, so they run across
+  both parts and must not widen the names. Widths come from all rows of the
+  view, and `tableColumn.minWidth` carries the off-screen ones. `(stale)` moves
+  to the blank header line above `latest` when tight, and never takes width.
+  `render` also caps profile columns at the space left, else Bubble Tea cuts
+  the end of the line — the version again.
 - `rowWindow` (`internal/ui/app.go`) sizes the scroll window as
   `height - chromeLines()`, where `chromeLines` is the count of non-body lines.
   It is not a constant: the filter line adds one, and the help takes three lines
@@ -337,10 +353,15 @@ behavior.
   `View` must not end in a newline: Bubble Tea counts the empty line after it
   and drops the tab bar. Getting it
   wrong does not fail loudly — it silently scrolls header chrome off-screen.
-- Outdated flags use a custom segment-wise numeric version compare in
-  `internal/model` (leading `v` ignored, missing segment = 0, pre-release <
-  release, empty never outdated, lexical fallback for non-numeric segments) —
-  not a semver library, which would reject real-world refs like `1.2.3.4`.
+- Outdated flags use a custom version compare in `internal/model`
+  (`compareVersions`): semver precedence for any count of numbers — not a
+  semver library, which would reject real-world refs like `1.2.3.4`. A leading
+  `v` is ignored, a missing number = 0, empty never outdated, lexical fallback
+  for non-numeric segments, text joined to a number (`0rc1`) is a pre-release.
+  Build metadata is cut first (it may contain a `-`) and has no order, so
+  `1.0.0+1` → `1.0.0+2` is not an update. Pre-release identifiers follow
+  semver, so `rc10` < `rc9` (text) but `rc.9` < `rc.10`. Numbers are compared as
+  digit strings everywhere: mixing that with `int` parsing breaks transitivity.
   `model.IsOutdated` is the single "outdated" rule (matrix cells and `cpm
   outdated`); it treats a commit-hash side (hex with a letter) as unknown,
   because `0a1b2c3d` would otherwise compare as `0.<suffix>` and read as
