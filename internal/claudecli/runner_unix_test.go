@@ -118,3 +118,52 @@ func TestRunForEffectWithChildHoldingOutput(t *testing.T) {
 		t.Errorf("failed command = %v, want its message", err)
 	}
 }
+
+// The limit passes after claude ended but while its child has the output.
+func TestRunForEffectWhenLimitPassesAfterExit(t *testing.T) {
+	for _, closes := range []bool{false, true} {
+		t.Run("child closes output: "+strconv.FormatBool(closes), func(t *testing.T) {
+			dir := t.TempDir()
+			pidFile, release := filepath.Join(dir, "pid"), filepath.Join(dir, "release")
+			letGo := func() { _ = os.WriteFile(release, nil, 0o600) }
+			t.Cleanup(letGo)
+			r := &realRunner{
+				binary: writeScript(t, "#!/bin/sh\n(until [ -e '"+release+"' ]; do sleep 0.02; done) &\n"+
+					"echo $$ > '"+pidFile+".new'\nmv '"+pidFile+".new' '"+pidFile+"'\nexit 0\n"),
+				waitDelay: time.Second,
+			}
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			go func() {
+				for ctx.Err() == nil {
+					time.Sleep(5 * time.Millisecond)
+					raw, err := os.ReadFile(pidFile)
+					if err != nil {
+						continue
+					}
+					pid, err := strconv.Atoi(strings.TrimSpace(string(raw)))
+					if err != nil || syscall.Kill(pid, 0) == nil {
+						continue
+					}
+					// The process is reaped; let os/exec see that before the limit.
+					time.Sleep(50 * time.Millisecond)
+					cancel()
+					if closes {
+						letGo()
+					}
+				}
+			}()
+
+			err := RunForEffect(ctx, r, "", "x")
+			if ctx.Err() == nil {
+				t.Fatal("the command ended before the limit passed")
+			}
+			if closes && err != nil {
+				t.Errorf("complete output = %v, want success", err)
+			}
+			if !closes && !errors.Is(err, exec.ErrWaitDelay) {
+				t.Errorf("held output = %v, want exec.ErrWaitDelay", err)
+			}
+		})
+	}
+}
