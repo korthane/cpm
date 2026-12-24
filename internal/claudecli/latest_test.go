@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -1086,5 +1087,44 @@ func TestLoadPluginsCachedSourceReadsPluginChangelog(t *testing.T) {
 	}
 	if file != "plugins/widget/CHANGELOG.md" || text != "## 1.4.0\n- new\n" {
 		t.Errorf("got (%q, %q), want the plugin's own changelog", text, file)
+	}
+}
+
+func TestRefreshSucceedsWhenChildHoldsOutput(t *testing.T) {
+	held := &RunError{Err: exec.ErrWaitDelay}
+	f := &FakeRunner{Responses: map[string]FakeResponse{
+		"plugin marketplace update": {Err: held},
+	}, Default: FakeResponse{Stdout: []byte(`{}`)}}
+	_, lv, err := LoadPluginsFresh(t.Context(), f, "")
+	if err != nil || lv.Stale {
+		t.Errorf("load = stale %v, err %v; want fresh", lv.Stale, err)
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := RefreshMarketplaces(ctx, f, ""); !errors.Is(err, exec.ErrWaitDelay) {
+		t.Errorf("refresh after the time limit = %v, want the error", err)
+	}
+}
+
+// Output that a child still holds can end in the middle of a line.
+func TestListsFailWhenChildHoldsOutput(t *testing.T) {
+	// The JSON is complete, so only the runner's error can fail those lists.
+	held := func(out string) FakeResponse {
+		return FakeResponse{Stdout: []byte(out), Err: &RunError{Err: exec.ErrWaitDelay}}
+	}
+	f := &FakeRunner{Responses: map[string]FakeResponse{
+		"mcp list":                       held("one: /bin/foo - ok\ntwo: /bi"),
+		"plugin marketplace list --json": held(`[]`),
+		"plugin list --available --json": held(`{"installed": [], "available": []}`),
+	}}
+	if servers, err := LoadMCP(t.Context(), f, ""); !errors.Is(err, exec.ErrWaitDelay) || servers != nil {
+		t.Errorf("LoadMCP = %v, %v; want only an error", servers, err)
+	}
+	if _, err := ListMarketplaces(t.Context(), f, ""); !errors.Is(err, exec.ErrWaitDelay) {
+		t.Errorf("ListMarketplaces = %v, want the held output error", err)
+	}
+	if _, _, err := LoadPluginsCached(t.Context(), f, ""); !errors.Is(err, exec.ErrWaitDelay) {
+		t.Errorf("LoadPluginsCached = %v, want the held output error", err)
 	}
 }

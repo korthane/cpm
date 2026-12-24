@@ -1017,7 +1017,7 @@ func runMarketplaceAddFor(r claudecli.Runner, index int, profileDir, name, sourc
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), cmdTimeout)
 		defer cancel()
-		_, err := r.Run(ctx, profileDir, "plugin", "marketplace", "add", sourceArg, "--scope", "user")
+		err := claudecli.RunForEffect(ctx, r, profileDir, "plugin", "marketplace", "add", sourceArg, "--scope", "user")
 		return marketplaceAddedMsg{index: index, name: name, plugin: plugin, err: err,
 			uncertain: err != nil && ctx.Err() != nil}
 	}
@@ -1119,7 +1119,7 @@ func runMarketplaceAction(r claudecli.Runner, index int, profileDir, verb, name,
 			// marketplace from ALL scopes, not just this profile's config.
 			args = []string{"plugin", "marketplace", "remove", name, "--scope", "user"}
 		}
-		_, err := r.Run(ctx, profileDir, args...)
+		err := claudecli.RunForEffect(ctx, r, profileDir, args...)
 		return actionDoneMsg{index: index, verb: verb + " marketplace", target: name, err: err,
 			uncertain: err != nil && ctx.Err() != nil}
 	}
@@ -1215,7 +1215,7 @@ func runMCPRemove(r claudecli.Runner, index int, profileDir, name string) tea.Cm
 		// CLI removes from whichever scope holds the name, so a project/local
 		// row (cwd-dependent, shown identically in every column) would be
 		// silently deleted from config shared by all profiles.
-		_, err := r.Run(ctx, profileDir, "mcp", "remove", "--scope", "user", name)
+		err := claudecli.RunForEffect(ctx, r, profileDir, "mcp", "remove", "--scope", "user", name)
 		return mcpActionDoneMsg{index: index, server: name, err: err,
 			uncertain: err != nil && ctx.Err() != nil}
 	}
@@ -1231,7 +1231,7 @@ func runPluginAction(r claudecli.Runner, index int, profileDir string,
 		// default to auto-detect, so acting on a project/local-scope plugin
 		// (cwd-dependent, shown identically in every column) would silently
 		// mutate config shared by all profiles.
-		_, err := r.Run(ctx, profileDir, "plugin", verb, "--scope", "user", plugin.String())
+		err := claudecli.RunForEffect(ctx, r, profileDir, "plugin", verb, "--scope", "user", plugin.String())
 		return actionDoneMsg{index: index, verb: verb, target: plugin.String(), err: err,
 			uncertain: err != nil && ctx.Err() != nil}
 	}
@@ -1566,7 +1566,7 @@ func (m Model) viewPlugins() string {
 
 	table := comparisonTable{
 		profiles: make([]tableColumn, len(m.columns)),
-		pinned:   pinnedGroupColumn(groups, refs, start, end, selRow-start, stale, m.activeFolds()),
+		pinned:   pinnedGroupColumn(groups, refs, start, end, selRow-start, stale, m.activeFolds(), pinnedWidthLimit(m.width)),
 		sel:      m.selCol,
 		width:    m.width,
 	}
@@ -1862,43 +1862,65 @@ const (
 
 // pinnedGroupColumn is the identity column of the grouped plugins view:
 // chevron-prefixed marketplace headers and indented plugin names with the
-// latest available version left-aligned in a sub-column. Cells cover the
-// vertical window [start, end) but widths come from all rows so the column
-// does not jump while scrolling. sel is the window-relative selected row
-// (-1 when none): its cell renders reversed so the selected row stays
-// findable on wide tables. stale marks the versions as possibly outdated
-// (a marketplace refresh failed, so at least one profile fell back to its
-// cached catalog).
+// latest available version left-aligned in a sub-column. It is at most limit
+// cells wide: names are cut before versions, and marketplace rows, which have
+// no version, run across both sub-columns. Cells cover the vertical window
+// [start, end) but widths come from all rows so the column does not jump
+// while scrolling. sel is the window-relative selected row (-1 when none):
+// its cell renders reversed so the selected row stays findable on wide
+// tables. stale marks the versions as possibly outdated (a marketplace
+// refresh failed, so at least one profile fell back to its cached catalog).
 func pinnedGroupColumn(groups []model.PluginGroup, refs []rowRef, start, end, sel int,
-	stale bool, folded map[string]bool,
+	stale bool, folded map[string]bool, limit int,
 ) tableColumn {
-	const title = "marketplace / plugin"
+	const (
+		title       = "marketplace / plugin"
+		latestTitle = "latest"
+		staleMark   = "(stale)"
+		gap         = "  "
+	)
+	gapW := lipgloss.Width(gap)
 	texts := make([]string, len(refs))
-	idW := lipgloss.Width(title)
+	versions := make([]string, len(refs))
+	marketW, pluginW, latestW := 0, 0, lipgloss.Width(latestTitle)
 	for i, ref := range refs {
-		texts[i] = pinnedRowText(groups, ref, folded)
-		idW = max(idW, lipgloss.Width(texts[i]))
+		texts[i] = pinnedRowText(groups, ref, folded, limit)
+		w := lipgloss.Width(texts[i])
+		if ref.kind != rowPlugin {
+			marketW = max(marketW, w)
+			continue
+		}
+		pluginW = max(pluginW, w)
+		versions[i] = versionText(groups[ref.group].Plugins[ref.plugin].LatestVersion)
+		latestW = max(latestW, lipgloss.Width(versions[i]))
+	}
+	latestW = min(latestW, max(limit/2, limit-gapW-pluginW))
+	nameW := max(0, min(max(pluginW, lipgloss.Width(title)), limit-gapW-latestW))
+	row := func(name, version string) string {
+		text := padRight(truncate(name, nameW), nameW) + gap + truncate(version, latestW)
+		return strings.TrimRight(text, " ")
 	}
 
-	latestTitle := "latest"
+	// Two blank lines align the title with the last profile-header line.
+	header := []tableCell{{}, {}, {text: row(title, latestTitle), style: labelStyle}}
 	if stale {
-		latestTitle = "latest (stale)"
+		inline := header[2].text + " " + staleMark
+		if lipgloss.Width(inline) <= limit {
+			header[2].text = inline
+		} else {
+			indent := max(0, min(nameW+gapW, limit-lipgloss.Width(staleMark)))
+			header[1] = tableCell{text: strings.Repeat(" ", indent) + staleMark, style: labelStyle}
+		}
 	}
 	col := tableColumn{
-		// Two blank lines align the title with the last profile-header line.
-		header: []tableCell{{}, {}, {
-			text:  padRight(title, idW) + "  " + latestTitle,
-			style: labelStyle,
-		}},
-		cells: make([]tableCell, 0, end-start),
+		header:   header,
+		cells:    make([]tableCell, 0, end-start),
+		minWidth: max(marketW, nameW+gapW+latestW),
 	}
 	for i := start; i < end; i++ {
-		ref := refs[i]
 		cell := tableCell{text: texts[i], style: labelStyle}
-		if ref.kind == rowPlugin {
-			latest := groups[ref.group].Plugins[ref.plugin].LatestVersion
-			text := padRight(texts[i], idW) + "  " + versionText(latest)
-			cell = tableCell{text: strings.TrimRight(text, " ")}
+		if refs[i].kind == rowPlugin {
+			cell = tableCell{text: row(texts[i], versions[i])}
 		}
 		if i-start == sel {
 			cell.style = cell.style.Reverse(true)
@@ -1911,27 +1933,36 @@ func pinnedGroupColumn(groups []model.PluginGroup, refs []rowRef, start, end, se
 // pinnedRowText renders one identity cell: a chevron-prefixed marketplace
 // header (carrying the count of the plugins a fold or a filter hides) or an
 // indented plugin name — the group header carries the marketplace, so plugin
-// names drop the `@marketplace` suffix.
-func pinnedRowText(groups []model.PluginGroup, ref rowRef, folded map[string]bool) string {
+// names drop the `@marketplace` suffix. A header wider than limit loses the
+// end of its name, not the count.
+func pinnedRowText(groups []model.PluginGroup, ref rowRef, folded map[string]bool, limit int) string {
 	if ref.kind == rowPlugin {
 		return "  " + groups[ref.group].Plugins[ref.plugin].ID.Name
 	}
 	g := groups[ref.group]
-	if folded[g.Marketplace.Name] {
+	chevron, count := chevronUnfolded, ""
+	switch {
+	case folded[g.Marketplace.Name]:
+		chevron = chevronFolded
 		noun := "plugins"
 		if len(g.Plugins) == 1 {
 			noun = "plugin"
 		}
-		return fmt.Sprintf("%s %s (%d %s)", chevronFolded, g.Marketplace.Name, len(g.Plugins), noun)
-	}
+		count = fmt.Sprintf(" (%d %s)", len(g.Plugins), noun)
 	// A filter shows only the matching plugins of a group, but the header's
 	// actions — remove above all, which can drop the marketplace's installed
 	// plugins — still hit the whole marketplace. Name what the filter hides, or
 	// a group narrowed to one row reads as a marketplace holding one plugin.
-	if g.HiddenPlugins > 0 {
-		return fmt.Sprintf("%s %s (+%d hidden)", chevronUnfolded, g.Marketplace.Name, g.HiddenPlugins)
+	case g.HiddenPlugins > 0:
+		count = fmt.Sprintf(" (+%d hidden)", g.HiddenPlugins)
 	}
-	return chevronUnfolded + " " + g.Marketplace.Name
+	name := g.Marketplace.Name
+	// Below two cells only the ellipsis is left of the name; then the end of
+	// the row is cut instead.
+	if space := limit - lipgloss.Width(chevron+" "+count); space >= 2 {
+		name = truncate(name, space)
+	}
+	return chevron + " " + name + count
 }
 
 // pinnedMCPColumn is the MCP identity column: the server name. Cells cover

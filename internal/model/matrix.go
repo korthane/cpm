@@ -6,7 +6,6 @@ import (
 	"cmp"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/korthane/cpm/internal/claudecli"
@@ -220,9 +219,24 @@ func versionLess(a, b string) bool {
 	return compareVersions(a, b) < 0
 }
 
+// compareVersions orders two versions by the semver precedence rules, extended
+// to any count of numbers ("1.2", "1.2.3.4").
 func compareVersions(a, b string) int {
-	as := strings.Split(strings.TrimPrefix(a, "v"), ".")
-	bs := strings.Split(strings.TrimPrefix(b, "v"), ".")
+	coreA, preA := splitVersion(a)
+	coreB, preB := splitVersion(b)
+	return cmp.Or(compareCores(coreA, coreB), comparePreReleases(preA, preB))
+}
+
+// splitVersion drops the build metadata, which has no precedence, before it
+// looks for the pre-release: metadata may contain a "-" too.
+func splitVersion(v string) (core, preRelease string) {
+	v, _, _ = strings.Cut(strings.TrimPrefix(v, "v"), "+")
+	core, preRelease, _ = strings.Cut(v, "-")
+	return core, preRelease
+}
+
+func compareCores(a, b string) int {
+	as, bs := strings.Split(a, "."), strings.Split(b, ".")
 	for i := range max(len(as), len(bs)) {
 		// A missing segment counts as 0 so "1.2" equals "1.2.0".
 		sa, sb := "0", "0"
@@ -240,41 +254,70 @@ func compareVersions(a, b string) int {
 }
 
 // compareSegments compares one dotted segment: numerically when both sides
-// start with a number (so "9" < "10"), with the semver pre-release rule when
-// the numbers match ("0-rc1" < "0"), and lexically otherwise — good enough
-// for an outdated flag.
+// start with a number (so "9" < "10"), with text joined to the number as a
+// pre-release ("0rc1" < "0"), and lexically otherwise — good enough for an
+// outdated flag.
 func compareSegments(a, b string) int {
-	na, sufA, okA := splitSegment(a)
-	nb, sufB, okB := splitSegment(b)
-	if !okA || !okB {
+	numA, sufA := splitSegment(a)
+	numB, sufB := splitSegment(b)
+	if numA == "" || numB == "" {
 		return cmp.Compare(a, b)
 	}
-	if c := cmp.Compare(na, nb); c != 0 {
+	if c := compareNumbers(numA, numB); c != 0 || sufA == sufB {
 		return c
 	}
-	switch {
-	case sufA == "":
-		if sufB == "" {
-			return 0
-		}
-		return 1 // a release is newer than its own pre-releases
-	case sufB == "":
-		return -1
-	default:
-		return cmp.Compare(sufA, sufB)
+	if sufA == "" {
+		return 1
 	}
+	if sufB == "" {
+		return -1
+	}
+	return cmp.Compare(sufA, sufB)
 }
 
-// splitSegment splits "0-rc1" into 0 and "-rc1"; ok is false when the segment
-// does not start with a parseable number.
-func splitSegment(s string) (n int, suffix string, ok bool) {
-	i := 0
-	for i < len(s) && s[i] >= '0' && s[i] <= '9' {
-		i++
+// splitSegment splits "0rc1" into "0" and "rc1".
+func splitSegment(s string) (number, suffix string) {
+	suffix = strings.TrimLeft(s, digits)
+	return s[:len(s)-len(suffix)], suffix
+}
+
+func comparePreReleases(a, b string) int {
+	switch {
+	case a == b:
+		return 0
+	case a == "":
+		return 1 // a release is newer than its own pre-releases
+	case b == "":
+		return -1
 	}
-	if i == 0 {
-		return 0, s, false
+	return slices.CompareFunc(strings.Split(a, "."), strings.Split(b, "."),
+		compareIdentifiers)
+}
+
+// compareIdentifiers compares one dotted pre-release identifier. Only
+// digits-only ones are numbers, and those come before text: 10 < 2a.
+func compareIdentifiers(a, b string) int {
+	numA, numB := isNumber(a), isNumber(b)
+	switch {
+	case numA && numB:
+		return compareNumbers(a, b)
+	case numA:
+		return -1
+	case numB:
+		return 1
 	}
-	n, err := strconv.Atoi(s[:i])
-	return n, s[i:], err == nil
+	return cmp.Compare(a, b)
+}
+
+const digits = "0123456789"
+
+func isNumber(s string) bool {
+	return s != "" && strings.Trim(s, digits) == ""
+}
+
+// compareNumbers compares digit strings of any length, so a number too large
+// for an int still has its place.
+func compareNumbers(a, b string) int {
+	a, b = strings.TrimLeft(a, "0"), strings.TrimLeft(b, "0")
+	return cmp.Or(cmp.Compare(len(a), len(b)), cmp.Compare(a, b))
 }

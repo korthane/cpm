@@ -3,6 +3,7 @@ package cli
 import (
 	"encoding/json"
 	"errors"
+	"os/exec"
 	"strconv"
 	"testing"
 	"time"
@@ -187,5 +188,16 @@ func TestRefreshTextQuotesControlCharacters(t *testing.T) {
 	want := "error: work: " + strconv.Quote("bad\nwork  ok") + "\n"
 	if stderr != want {
 		t.Errorf("stderr = %q, want %q", stderr, want)
+	}
+}
+
+func TestRefreshSucceedsWhenChildHoldsOutput(t *testing.T) {
+	t.Parallel()
+	r := &claudecli.FakeRunner{Default: claudecli.FakeResponse{
+		Err: &claudecli.RunError{Err: exec.ErrWaitDelay}}}
+	code, stdout, stderr := runCmd(t, r, []config.Profile{homeProfile},
+		Options{Command: "refresh", Format: FormatText})
+	if code != 0 || stdout != "home  ok\n" || stderr != "" {
+		t.Errorf("refresh = %d, %q, %q; want success", code, stdout, stderr)
 	}
 }

@@ -5,6 +5,7 @@ package claudecli
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -78,5 +79,95 @@ func TestSetProcessGroupCancelMapsESRCHToProcessDone(t *testing.T) {
 
 	if err := cmd.Cancel(); !errors.Is(err, os.ErrProcessDone) {
 		t.Fatalf("Cancel() after natural exit = %v, want os.ErrProcessDone", err)
+	}
+}
+
+// childPID returns the pid a stub wrote and kills that process at the end.
+func childPID(t *testing.T, file string) int {
+	t.Helper()
+	raw, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatalf("read child pid: %v", err)
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(raw)))
+	if err != nil {
+		t.Fatalf("parse child pid %q: %v", raw, err)
+	}
+	t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) })
+	return pid
+}
+
+func TestRunForEffectWithChildHoldingOutput(t *testing.T) {
+	pidFile := filepath.Join(t.TempDir(), "pid")
+	stub := func(end string) Runner {
+		return &realRunner{
+			binary:    writeScript(t, "#!/bin/sh\nsleep 30 &\necho $! > "+pidFile+"\n"+end+"\n"),
+			waitDelay: 100 * time.Millisecond,
+		}
+	}
+
+	if err := RunForEffect(t.Context(), stub("exit 0"), "", "x"); err != nil {
+		t.Errorf("completed command = %v, want success", err)
+	}
+	if err := syscall.Kill(childPID(t, pidFile), 0); err != nil {
+		t.Errorf("the child was stopped: %v", err)
+	}
+
+	err := RunForEffect(t.Context(), stub("echo offline >&2; exit 1"), "", "x")
+	childPID(t, pidFile)
+	if err == nil || !strings.Contains(err.Error(), "offline") {
+		t.Errorf("failed command = %v, want its message", err)
+	}
+}
+
+// The limit passes after claude ended but while its child has the output.
+func TestRunForEffectWhenLimitPassesAfterExit(t *testing.T) {
+	for _, closes := range []bool{false, true} {
+		t.Run("child closes output: "+strconv.FormatBool(closes), func(t *testing.T) {
+			pidFile := filepath.Join(t.TempDir(), "pids")
+			r := &realRunner{
+				binary: writeScript(t, "#!/bin/sh\nsleep 30 &\n"+
+					"echo $$ $! > '"+pidFile+".new'\nmv '"+pidFile+".new' '"+pidFile+"'\nexit 0\n"),
+				waitDelay: time.Second,
+			}
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			var parent, child int
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				for ctx.Err() == nil {
+					time.Sleep(5 * time.Millisecond)
+					raw, _ := os.ReadFile(pidFile)
+					if _, err := fmt.Sscan(string(raw), &parent, &child); err != nil ||
+						syscall.Kill(parent, 0) == nil {
+						continue
+					}
+					// The process is reaped; let os/exec see that before the limit.
+					time.Sleep(50 * time.Millisecond)
+					cancel()
+					if closes {
+						_ = syscall.Kill(child, syscall.SIGKILL)
+					}
+				}
+			}()
+
+			err := RunForEffect(ctx, r, "", "x")
+			limitPassed := ctx.Err() != nil
+			cancel()
+			<-done
+			if !closes && child != 0 {
+				_ = syscall.Kill(child, syscall.SIGKILL)
+			}
+			if !limitPassed {
+				t.Fatal("the command ended before the limit passed")
+			}
+			if closes && err != nil {
+				t.Errorf("complete output = %v, want success", err)
+			}
+			if !closes && !errors.Is(err, exec.ErrWaitDelay) {
+				t.Errorf("held output = %v, want exec.ErrWaitDelay", err)
+			}
+		})
 	}
 }

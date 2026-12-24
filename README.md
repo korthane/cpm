@@ -18,7 +18,8 @@ rightmost identity column, one row per resource. Two tabs:
   `plugin@marketplace` seen in any profile: its state in each profile
   (`vX.Y.Z`, `disabled (vX.Y.Z)`, or `—` when absent) and the latest
   available version in the pinned column. Versions behind latest are
-  highlighted with a `↑` marker. Plugin actions: enable, disable, update,
+  highlighted with a `↑` marker. In a narrow terminal long names are cut with
+  `…` before the latest version is. Plugin actions: enable, disable, update,
   uninstall, and install into a profile where the plugin is missing; one key
   updates a plugin in every profile, another every outdated plugin.
   Marketplace actions: add, update, remove.
@@ -85,7 +86,8 @@ On start the table shell renders immediately and every profile column loads in
 parallel (a per-column spinner shows until its data arrives). Loading a profile
 also re-fetches its marketplaces so the pinned "latest" column never comes from
 a stale cache; if a refresh fails, cpm falls back to the cached catalog and
-marks the header `latest (stale)`. The MCP tab loads lazily on first view
+marks the header `latest (stale)`, or puts `(stale)` above `latest` when the
+column is narrow. The MCP tab loads lazily on first view
 because `claude mcp list` runs a health check per server and is slow.
 
 Every CLI call cpm fires is time-bounded (two minutes; the marketplace refresh
@@ -169,7 +171,7 @@ errored profile keeps its spinner or `error:` line.
 A marketplace header whose group the filter narrowed carries the count of what
 it is hiding (`mp (+2 hidden)`): the header's actions — `x` above all, which can
 drop the marketplace's installed plugins — still reach the whole marketplace,
-not just the rows on screen.
+not just the rows on screen. A long marketplace name is cut before its count.
 
 `enter` closes the input but keeps the filter applied, so navigation and action
 keys operate on the visible subset. `esc` clears the name filter, both from
@@ -332,6 +334,10 @@ points outside the marketplace clone (a remote `url`, `git-subdir` or
 GitHub source) and carries neither a `version` nor a version-like `ref`:
 with no `plugin.json` in the clone, no latest version is known for them.
 
+Versions are ordered as in semver, with any count of numbers: `1.0.0-rc.9` is
+older than `1.0.0-rc.10`, and build metadata does not count, so `1.0.0+1` and
+`1.0.0+2` are the same version.
+
 ```text
 $ cpm outdated
 bar@acme  latest 6.4.1
@@ -431,7 +437,7 @@ The file is read from the local marketplace clone — the plugin's own
 directory first, then the clone root — and its path is shown in the header
 line. When several profiles have the latest version, one with a local clone
 is read even if the links come from another profile's remote source. Version headings such as `## 1.2.0`, `## v1.2.0 - date`,
-`## [1.2.0]`, `## [1.2.0](link)`, `## Version 1.2.0` and `## Release 1.2.0`
+`## [1.2.0]`, `## [1.2.0](link)`, `## 1.2.0+build.7`, `## Version 1.2.0` and `## Release 1.2.0`
 are recognized; in a changelog shared by several plugins, headings prefixed
 with the plugin name (`## foo v0.35.1`, or `## foo@acme v0.35.1`) select
 that plugin's sections only. Sections are shown newest first whatever the

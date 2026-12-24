@@ -364,6 +364,27 @@ func TestChangelogExcerptHeadingForms(t *testing.T) {
 			want: lines("## widget@example-market 2.0.0", "- two"),
 		},
 		{
+			name: "build metadata, latest and installed",
+			text: lines("## [2.0.0+5]", "- two", "## 1.0.0+1", "- old"),
+			want: lines("## [2.0.0+5]", "- two"),
+		},
+		{
+			name: "build metadata after a pre-release",
+			text: lines("## 2.0.0", "- two", "## 1.0.0-rc.1+build.7", "- old"),
+			want: lines("## 2.0.0", "- two"),
+		},
+		{
+			name: "scoped with build metadata",
+			text: lines("## widget 2.0.0+a-b", "- two",
+				"## helper 2.0.0+1", "- other", "## widget 1.0.0+1"),
+			want: lines("## widget 2.0.0+a-b", "- two"),
+		},
+		{
+			name: "plus without metadata is not a version",
+			text: lines("## 2.0.0", "- two", "## 1.5.0+", "- text", "## 1.0.0"),
+			want: lines("## 2.0.0", "- two", "## 1.5.0+", "- text"),
+		},
+		{
 			name: "hashes then a lone space is not a heading",
 			text: lines("## 2.0.0", "- two", "## ", "#\t1.5.0", "- tab",
 				"## 1.0.0"),

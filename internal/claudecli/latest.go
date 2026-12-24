@@ -90,8 +90,7 @@ func ListMarketplaces(ctx context.Context, r Runner, profileDir string) ([]Marke
 // bounded only by ctx.
 func RefreshMarketplaces(ctx context.Context, r Runner,
 	profileDir string) error {
-	_, err := r.Run(ctx, profileDir, "plugin", "marketplace", "update")
-	return err
+	return RunForEffect(ctx, r, profileDir, "plugin", "marketplace", "update")
 }
 
 // LoadPluginsFresh refreshes the profile's marketplaces (user requirement:
